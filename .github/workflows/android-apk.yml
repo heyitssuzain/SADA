@@ -42,7 +42,20 @@ jobs:
       - name: JVM unit tests
         run: |
           set -o pipefail
-          gradle --no-daemon --stacktrace --console=plain testDebugUnitTest 2>&1 | tee -a gradle-build.log
+          for attempt in 1 2 3; do
+            echo "=== testDebugUnitTest attempt $attempt ===" | tee -a gradle-build.log
+            if gradle --no-daemon --stacktrace --console=plain testDebugUnitTest 2>&1 | tee -a gradle-build.log; then
+              exit 0
+            fi
+            if ! tail -n 120 gradle-build.log | grep -Eq "429|Could not resolve|Could not GET|Could not download"; then
+              echo "Failure is not a repository/network error; not retrying." | tee -a gradle-build.log
+              exit 1
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep 30
+            fi
+          done
+          exit 1
 
       - name: Assemble debug and release
         run: |
