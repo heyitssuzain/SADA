@@ -27,7 +27,13 @@ data class Track(
      * Provider identity used by the content gateway. A recording is only playable when its
      * provider and recording id both match an approved registry entry.
      */
-    val provider: String = "YOUTUBE"
+    val provider: String = "YOUTUBE",
+    /** Publishing channel, when discovery exposes it separately from the display artist. */
+    val channel: String? = null,
+    /** Short provider description/snippet used only as advisory classification evidence. */
+    val description: String? = null,
+    /** BCP-47-ish language hint from the discovery lane, e.g. "ar", "ur", "hi", "en". */
+    val language: String? = null
 ) {
     val formattedDuration: String
         get() {

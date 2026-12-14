@@ -1,5 +1,6 @@
 package com.sada.audio.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sada.audio.BuildConfig
 import com.sada.audio.SadaApplication
+import com.sada.audio.content.ReviewSubmissionCodec
 import com.sada.audio.content.VerificationStatus
 import com.sada.audio.ui.components.Hairline
 import com.sada.audio.ui.components.InlineNotice
@@ -63,11 +65,13 @@ fun SettingsScreen(
     onMessage: (String) -> Unit
 ) {
     val app = SadaApplication.from(LocalContext.current)
+    val context = LocalContext.current
     val autoplay by app.preferences.isAutoplayEnabled.collectAsStateWithLifecycle(true)
     val reducedMotionPreference by app.preferences.isReducedMotion.collectAsStateWithLifecycle(false)
     val quality by app.preferences.downloadQuality.collectAsStateWithLifecycle("high")
     val downloads by app.downloadManager.downloadsFlow.collectAsStateWithLifecycle(emptyList())
     val records by app.registryRepository.records.collectAsStateWithLifecycle(emptyList())
+    val reviewSubmissions by app.preferences.reviewSubmissions.collectAsStateWithLifecycle(emptyList())
     val seedError by app.registryRepository.lastSeedError.collectAsStateWithLifecycle(null)
     val scope = rememberCoroutineScope()
 
@@ -146,10 +150,49 @@ fun SettingsScreen(
             Column(Modifier.padding(horizontal = 20.dp)) {
                 KeyValueRow("Approved recordings", approved.toString(), accent = true)
                 Hairline(color = HairlineColor)
-                KeyValueRow("Catalog", "Bundled · reviewed")
+                KeyValueRow("Review queue", reviewSubmissions.size.toString())
+                Hairline(color = HairlineColor)
+                KeyValueRow(
+                    "Catalog",
+                    "v${records.maxOfOrNull { it.catalogVersion } ?: 1} · local registry"
+                )
                 Hairline(color = HairlineColor)
                 KeyValueRow("Offline copies", offlineCopies.toString())
             }
+        }
+        item {
+            Spacer(Modifier.height(10.dp))
+            SettingAction(
+                title = "Check signed catalog updates",
+                subtitle = "Only a cryptographically signed, newer manifest can change the registry.",
+                value = null,
+                onClick = {
+                    scope.launch {
+                        val result = app.registryUpdater.update()
+                        onMessage(result.message)
+                    }
+                }
+            )
+        }
+        item {
+            SettingAction(
+                title = "Export review queue",
+                subtitle = "Share local candidate requests with the catalog maintainer. Nothing is uploaded by SADA.",
+                value = if (reviewSubmissions.isEmpty()) "Empty" else "${reviewSubmissions.size} pending",
+                onClick = {
+                    val payload = ReviewSubmissionCodec.encode(reviewSubmissions)
+                    if (payload.isBlank()) {
+                        onMessage("No review requests to export")
+                    } else {
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/json"
+                            putExtra(Intent.EXTRA_TEXT, payload)
+                            putExtra(Intent.EXTRA_SUBJECT, "SADA review submissions")
+                        }
+                        context.startActivity(Intent.createChooser(send, "Share review queue"))
+                    }
+                }
+            )
         }
         item {
             Spacer(Modifier.height(10.dp))

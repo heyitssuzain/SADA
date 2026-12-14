@@ -103,7 +103,10 @@ class IslamicContentGateway(
      *                              a plausible Islamic category
      *  - everything else        -> dropped
      */
-    fun evaluate(tracks: List<Track>): SearchEvaluation {
+    fun evaluate(
+        tracks: List<Track>,
+        categoryHint: ContentCategory? = null
+    ): SearchEvaluation {
         val approved = mutableListOf<Track>()
         val candidates = mutableListOf<Candidate>()
         val blocked = mutableListOf<Track>()
@@ -122,7 +125,11 @@ class IslamicContentGateway(
             }
             val classification = ContentClassifier.classify(
                 title = track.title,
-                creator = track.artist
+                creator = track.artist,
+                description = track.description.orEmpty(),
+                channel = track.channel.orEmpty(),
+                categoryHint = categoryHint,
+                providerId = track.id
             ) ?: continue
             candidates += Candidate(track = track, classification = classification)
         }
@@ -133,6 +140,8 @@ class IslamicContentGateway(
         title = record.title,
         artist = record.creator,
         durationSeconds = if (record.durationSeconds > 0) record.durationSeconds else track.durationSeconds,
-        provider = record.provider.key
+        provider = record.provider.key,
+        channel = record.channel ?: track.channel,
+        language = record.language
     )
 }

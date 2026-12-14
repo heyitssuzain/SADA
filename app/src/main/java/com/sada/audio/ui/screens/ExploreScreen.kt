@@ -32,7 +32,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sada.audio.SadaApplication
+import com.sada.audio.content.CatalogDiscovery
 import com.sada.audio.content.ContentCategory
+import com.sada.audio.content.DiscoveryLane
 import com.sada.audio.content.VerificationStatus
 import com.sada.audio.ui.components.CategoryLabel
 import com.sada.audio.ui.components.CategoryTileArtwork
@@ -59,6 +61,9 @@ fun ExploreScreen(
     val creators = remember(approved) {
         approved.groupingBy { it.creator }.eachCount().toList().sortedByDescending { it.second }
     }
+    val recentlyReviewed = remember(records) { CatalogDiscovery.recentlyAdded(records, 6) }
+    val arabic = remember(records) { CatalogDiscovery.byLanguage(records, "ar", 4) }
+    val urdu = remember(records) { CatalogDiscovery.byLanguage(records, "ur", 4) }
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
@@ -107,6 +112,89 @@ fun ExploreScreen(
                 approvedCount = approved.count { it.category == category },
                 onClick = { onCategory(category) }
             )
+        }
+
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column {
+                Spacer(Modifier.height(22.dp))
+                SectionHeader(title = "Discovery lanes")
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Language-aware search plans across naat, nasheed, Quran, bayan, podcasts and more.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Muted
+                )
+                Spacer(Modifier.height(10.dp))
+                DiscoveryLane.entries.chunked(2).forEach { pair ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        pair.forEach { lane ->
+                            Text(
+                                text = lane.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Olive,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .clickable { onCategory(lane.category) }
+                                    .padding(vertical = 8.dp)
+                            )
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column {
+                SectionHeader(title = "Recently reviewed")
+                Spacer(Modifier.height(6.dp))
+                recentlyReviewed.forEach { record ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onCreator(record.creator) }
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(record.title, style = MaterialTheme.typography.titleSmall, color = Ivory)
+                            Text(
+                                "${record.creator} · ${record.category.label}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Muted
+                            )
+                        }
+                        VerifiedMark()
+                    }
+                    Hairline()
+                }
+                Spacer(Modifier.height(18.dp))
+                SectionHeader(title = "Arabic & Urdu")
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Arabic · ${arabic.size} recent reviewed recording${if (arabic.size == 1) "" else "s"}   |   Urdu · ${urdu.size}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = IvoryDim
+                )
+                Spacer(Modifier.height(8.dp))
+                (arabic + urdu).distinctBy { it.recordingId }.take(6).forEach { record ->
+                    Text(
+                        text = "${record.title} — ${record.creator}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = IvoryDim,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onCreator(record.creator) }
+                            .padding(vertical = 7.dp)
+                    )
+                }
+                Spacer(Modifier.height(20.dp))
+            }
         }
 
         item(span = { GridItemSpan(maxLineSpan) }) {

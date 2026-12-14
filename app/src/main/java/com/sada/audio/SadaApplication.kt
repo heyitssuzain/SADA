@@ -3,8 +3,12 @@ package com.sada.audio
 import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import com.sada.audio.content.CachingDiscoverySource
+import com.sada.audio.content.HttpSignedManifestFetcher
+import com.sada.audio.content.InnerTubeDiscoverySource
 import com.sada.audio.content.IslamicContentGateway
 import com.sada.audio.content.RegistryRepository
+import com.sada.audio.content.RegistryUpdater
 import com.sada.audio.content.SadaSearchRepository
 import com.sada.audio.data.artwork.ArtworkRepository
 import com.sada.audio.data.local.SadaDatabase
@@ -46,6 +50,9 @@ class SadaApplication : Application(), ImageLoaderFactory {
     lateinit var searchRepository: SadaSearchRepository
         private set
 
+    lateinit var registryUpdater: RegistryUpdater
+        private set
+
     lateinit var musicRepository: MusicRepository
         private set
 
@@ -65,10 +72,18 @@ class SadaApplication : Application(), ImageLoaderFactory {
         artworkRepository = ArtworkRepository(this, database.trackDao())
         registryRepository = RegistryRepository(this, database.registryDao())
         gateway = IslamicContentGateway(registryRepository)
+        val innerTube = InnerTubeApiClient()
         searchRepository = SadaSearchRepository(
-            innerTube = InnerTubeApiClient(),
+            discovery = CachingDiscoverySource(InnerTubeDiscoverySource(innerTube)),
             gateway = gateway,
-            registry = registryRepository
+            registry = registryRepository,
+            suggestionSource = innerTube::getSuggestions
+        )
+        registryUpdater = RegistryUpdater(
+            repository = registryRepository,
+            fetcher = HttpSignedManifestFetcher(),
+            manifestUrl = BuildConfig.REGISTRY_MANIFEST_URL,
+            publicKeyBase64 = BuildConfig.REGISTRY_PUBLIC_KEY
         )
         musicRepository = MusicRepository(database)
         playerManager = MusicPlayerManager(
@@ -92,6 +107,13 @@ class SadaApplication : Application(), ImageLoaderFactory {
         appScope.launch {
             registryRepository.ensureSeeded()
             artworkRepository.restoreDownloadedArtwork()
+            // Non-blocking, opt-in-at-build-time signed catalog check. A blank URL never
+            // performs a request, so local-first builds have no content-policy traffic.
+            if (BuildConfig.REGISTRY_MANIFEST_URL.isNotBlank() &&
+                BuildConfig.REGISTRY_PUBLIC_KEY.isNotBlank()
+            ) {
+                runCatching { registryUpdater.update() }
+            }
         }
     }
 

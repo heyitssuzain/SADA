@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sada.audio.SadaApplication
+import com.sada.audio.content.CatalogDiscovery
 import com.sada.audio.content.ContentCategory
 import com.sada.audio.content.VerificationStatus
 import com.sada.audio.domain.model.Track
@@ -92,8 +93,16 @@ fun HomeScreen(
     }
     val featuredCategory = featured?.let { app.gateway.categoryOf(it.id) }
 
-    val recentlyVerified = remember(approved) {
-        approved.shuffled(java.util.Random(7)).take(8).map(app.registryRepository::toTrack)
+    val trendingTracks = remember(records, approvedHistory) {
+        CatalogDiscovery.trending(
+            records = records,
+            recentlyPlayedIds = approvedHistory.map { it.id },
+            limit = 10
+        ).map(app.registryRepository::toTrack)
+    }
+
+    val recentlyVerified = remember(records) {
+        CatalogDiscovery.recentlyAdded(records, 8).map(app.registryRepository::toTrack)
     }
     val queue = remember(recentlyVerified, featured) {
         (listOfNotNull(featured) + recentlyVerified).distinctBy { it.id }
@@ -213,13 +222,18 @@ fun HomeScreen(
         if (approvedHistory.isNotEmpty()) {
             item {
                 Spacer(Modifier.height(34.dp))
-                SectionHeader(title = "Continue listening")
-                Spacer(Modifier.height(14.dp))
+                SectionHeader(title = "Trending reviewed")
+                Text(
+                    text = "From your listening, then the newest verified reviews.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Muted,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                )
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    items(approvedHistory.take(10), key = { it.id }) { track ->
+                    items(trendingTracks, key = { it.id }) { track ->
                         RecentCard(
                             track = track,
                             category = app.gateway.categoryOf(track.id),
@@ -251,7 +265,7 @@ fun HomeScreen(
         item {
             Spacer(Modifier.height(34.dp))
             SectionHeader(
-                title = "From the registry",
+                title = "Recently reviewed",
                 actionLabel = "Policy",
                 onAction = onOpenPolicy
             )

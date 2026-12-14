@@ -136,6 +136,15 @@ class RegistryRepository(
                 return@withContext ManifestImportResult(false, 0, 0, "Malformed manifest")
             }
         val mapped = RegistryMapper.map(asset)
+        val installed = dao.maxCatalogVersion() ?: 0
+        val decision = RegistryUpdatePolicy.evaluate(
+            manifestVersion = asset.catalogVersion,
+            installedVersion = installed,
+            schemaVersion = asset.schemaVersion
+        )
+        if (decision is RegistryUpdatePolicy.Decision.Reject) {
+            return@withContext ManifestImportResult(false, 0, mapped.rejectedCount, decision.reason)
+        }
         val applied = mergeEntries(mapped.entries)
         ManifestImportResult(
             accepted = true,
@@ -145,14 +154,15 @@ class RegistryRepository(
         )
     }
 
+    suspend fun installedCatalogVersion(): Int = withContext(Dispatchers.IO) {
+        dao.maxCatalogVersion() ?: 0
+    }
+
     private suspend fun mergeEntries(incoming: List<VerifiedRecording>): Int {
         if (incoming.isEmpty()) return 0
         val ids = incoming.map { it.recordingId }
         val existing = dao.findMany(ids).mapNotNull { it.toDomain() }.associateBy { it.recordingId }
-        val toWrite = incoming.filter { candidate ->
-            val current = existing[candidate.recordingId]
-            current == null || candidate.reviewedAtEpochMs > current.reviewedAtEpochMs
-        }
+        val toWrite = RegistryMerge.toWrite(existing, incoming)
         dao.upsertAll(toWrite.map(VerifiedRecordingEntity::fromDomain))
         return toWrite.size
     }

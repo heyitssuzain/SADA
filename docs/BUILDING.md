@@ -97,20 +97,25 @@ app/src/main/assets/registry/approved_recordings.json
 
 `ensureSeeded()` always reads it and merges entries. An incoming review only replaces an existing row when `reviewedAt` is newer, so a suspension is not undone by an older bundled file or manifest.
 
-A signed update path exists but is not wired:
+A signed update path is implemented:
 
 - `RegistryRepository.applySignedManifest(rawJson, signatureBase64, publicKeyBase64)`
-- `BuildConfig.REGISTRY_PUBLIC_KEY` is blank.
-- `BuildConfig.REGISTRY_MANIFEST_URL` is blank.
-- No WorkManager job or network fetch invokes it.
+- `RegistryUpdater` fetches `REGISTRY_MANIFEST_URL` and the detached `.sig` file.
+- `BuildConfig.REGISTRY_PUBLIC_KEY` and `REGISTRY_MANIFEST_URL` are blank by default.
+- A blank URL/key means no catalog network traffic. When configured, the app checks once
+  at startup and from **Settings → Check signed catalog updates**.
 
 To enable it:
 
 1. Generate an RSA key pair.
 2. Put the Base64 DER public key in `REGISTRY_PUBLIC_KEY` (build config field).
 3. Sign the exact UTF-8 bytes of the manifest with `SHA256withRSA`, Base64-encode the signature.
-4. Host both the manifest and signature; verify over the **raw bytes**, not a re-serialized JSON object.
-5. Increment review dates for changed entries. Equal/older dates are ignored by design.
+4. Host the manifest and a sibling `<manifest-url>.sig` file.
+5. Increment `catalogVersion` for a new catalog and use newer review dates for changed entries.
+6. Reject stale versions, unsupported schemas, malformed entries and invalid signatures.
+
+See [`CATALOG_UPDATES.md`](CATALOG_UPDATES.md) for the manifest shape, signing commands,
+revocation rules and the review-export workflow.
 
 Example with OpenSSL:
 

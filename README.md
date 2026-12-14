@@ -22,9 +22,10 @@ SADA never silently substitutes another video to keep playback alive, and it has
 
 ## What is in the app
 
-- **Home** — greeting, the reviewed collection, category rails, recent listening.
-- **Explore** — eight categories with truthful counts.
-- **Search** — provider suggestions, approved results, and a visually distinct *unverified candidates* section that cannot be played.
+- **Home** — greeting, the reviewed collection, category rails, recent listening and recently reviewed recordings.
+- **Explore** — eight categories, twelve language-aware discovery lanes, recently reviewed recordings, Arabic/Urdu sections and popular creators.
+- **Search** — multi-query discovery (Arabic, Urdu, Hindi, English and Roman Urdu), pagination, provider suggestions, approved results, and a visually distinct *unverified candidates* section that cannot be played.
+- **Review queue** — candidate requests are stored locally and can be exported as JSON for the catalog maintenance workflow.
 - **Library** — favourites, playlists, downloads, listening history.
 - **Settings** — playback, reduced motion, privacy, verification and data controls.
 - **Mini player + Now Playing** — large artwork, queue, seek, shuffle, repeat, play next, 0.5×–2× speed, sleep timer, favourites and playlists.
@@ -115,9 +116,9 @@ The authoritative build runs in GitHub Actions:
 2. Choose the latest successful run on `main`.
 3. Download the `sada-debug-apk` or `sada-release-apk` artifact and install it on Android 8.0+ (API 26).
 
-Latest verified build on `main`: commit [`a4983d2`](https://github.com/heyitssuzain/SADA/commit/a4983d2) completed JVM unit tests, `assembleDebug`/`assembleRelease` and the `apksigner` release check. The tag build [`49236567012`](https://github.com/heyitssuzain/SADA/actions/runs/49236567012) repeated all checks and published the release.
+Latest local validation: Gradle 8.11.1 `testDebugUnitTest` passed 66+ JVM tests, and `assembleRelease` produced an `apksigner`-verified 4096-bit RSA signed APK (v1.1.0). The GitHub Actions workflow repeats those checks and publishes APK artifacts; a `v*` tag also publishes a GitHub Release automatically.
 
-The first public release is [SADA v1.0.0](https://github.com/heyitssuzain/SADA/releases/tag/v1.0.0), with a signed APK and matching SHA-256 checksum. Pushing a `v*` tag now builds, verifies and publishes a GitHub Release automatically.
+The first public release is [SADA v1.0.0](https://github.com/heyitssuzain/SADA/releases/tag/v1.0.0), with a signed APK and matching SHA-256 checksum.
 
 The release APK is signed with the repository's **demo release key** (`keystore/sada-release.jks`; credentials are in the committed `keystore.properties`). It is installable and updatable for testing, but a production release must replace it and inject secrets through `KEYSTORE_FILE`, `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`.
 
@@ -131,7 +132,9 @@ CI runs JVM unit tests before assembling APKs. The suite covers the required acc
 - pending, rejected and suspended statuses, provider mismatch;
 - playback authorization, re-resolution identity stability, per-recording download permission;
 - registry parsing and fail-closed validation;
-- RSA/SHA-256 manifest signature verification;
+- RSA/SHA-256 manifest signature verification, stale-version rejection and suspension merge rules;
+- multi-query discovery, Arabic/Urdu/Hindi language routing, pagination, exact-ID deduplication and partial failures;
+- confidence levels and false-positive rejection;
 - advisory classification, queue arithmetic and playlist reorder rules.
 
 See [`docs/TESTING.md`](docs/TESTING.md) for the scenario-to-test map. The tests are JVM tests; no instrumented/emulator suite is included.
@@ -149,7 +152,8 @@ See [`docs/TESTING.md`](docs/TESTING.md) for the scenario-to-test map. The tests
 - The verification gate lives in the client. It makes the shipped app fail closed; it is **not tamper-proof DRM** and must not be described as one.
 - Offline saving is implemented but currently **disabled for every bundled recording** because the provider's terms do not clearly permit offline copies.
 - SADA does not host or license the recordings. Streaming through the provider is subject to the provider's terms and the rights of reciters/publishers.
-- No signed registry-update channel is wired in this build (`REGISTRY_PUBLIC_KEY` is blank by default).
+- No signed registry-update channel is enabled by default (`REGISTRY_MANIFEST_URL` and `REGISTRY_PUBLIC_KEY` are blank). The mechanism is implemented and documented in [`docs/CATALOG_UPDATES.md`](docs/CATALOG_UPDATES.md).
+- Discovery results depend on the provider and its ranking; SADA never fabricates search results.
 - Playback availability depends on the provider; a video can be removed, age-restricted or region-blocked after review.
 - Only the YouTube provider is supported.
 - The release key in this repository is a public demo key, not a store-ready signing identity.

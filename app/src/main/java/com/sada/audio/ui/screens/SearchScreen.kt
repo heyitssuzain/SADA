@@ -50,7 +50,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sada.audio.SadaApplication
 import com.sada.audio.content.ContentCategory
+import com.sada.audio.content.DiscoveryLane
 import com.sada.audio.content.IslamicContentGateway
+import com.sada.audio.content.ReviewSubmission
 import com.sada.audio.content.SadaSearchRepository
 import com.sada.audio.ui.components.CandidateRow
 import com.sada.audio.ui.components.CategoryFilter
@@ -88,16 +90,19 @@ fun SearchScreen(
 
     var query by rememberSaveable { mutableStateOf("") }
     var categoryKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var laneKey by rememberSaveable { mutableStateOf<String?>(null) }
     var submitted by rememberSaveable { mutableStateOf("") }
     var submittedCategoryKey by rememberSaveable { mutableStateOf<String?>(null) }
     var nonce by remember { mutableIntStateOf(0) }
     var outcome by remember { mutableStateOf<SadaSearchRepository.Result?>(null) }
     var loading by remember { mutableStateOf(false) }
+    var loadingMore by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var suggestions by remember { mutableStateOf(emptyList<String>()) }
     var candidateInfo by remember { mutableStateOf<IslamicContentGateway.Candidate?>(null) }
 
     val category = ContentCategory.fromKey(categoryKey)
+    val lane = DiscoveryLane.fromKey(laneKey)
     val keyboard = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
 
@@ -113,15 +118,19 @@ fun SearchScreen(
         }
     }
 
-    LaunchedEffect(submitted, submittedCategoryKey, nonce) {
-        if (submitted.isBlank() && submittedCategoryKey == null) {
+    LaunchedEffect(submitted, submittedCategoryKey, laneKey, nonce) {
+        if (submitted.isBlank() && submittedCategoryKey == null && laneKey == null) {
             outcome = null
             error = null
             return@LaunchedEffect
         }
         loading = true
         error = null
-        val result = app.searchRepository.search(submitted, ContentCategory.fromKey(submittedCategoryKey))
+        val result = app.searchRepository.search(
+            query = submitted,
+            category = ContentCategory.fromKey(submittedCategoryKey),
+            lane = DiscoveryLane.fromKey(laneKey)
+        )
         outcome = result
         error = result.error
         loading = false
@@ -207,6 +216,7 @@ fun SearchScreen(
             ) {
                 CategoryFilter(label = "All", selected = category == null) {
                     categoryKey = null
+                    laneKey = null
                     if (submitted.isNotBlank() || submittedCategoryKey != null) {
                         submit(submitted, null)
                     }
@@ -217,7 +227,27 @@ fun SearchScreen(
                         selected = category == entry
                     ) {
                         categoryKey = entry.key
+                        laneKey = null
                         submit(submitted.ifBlank { query }, entry)
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DiscoveryLane.entries.forEach { discoveryLane ->
+                    CategoryFilter(
+                        label = discoveryLane.label,
+                        selected = lane == discoveryLane
+                    ) {
+                        laneKey = discoveryLane.key
+                        categoryKey = discoveryLane.category.key
+                        submit(submitted.ifBlank { query }, discoveryLane.category)
                     }
                 }
             }
@@ -309,6 +339,19 @@ fun SearchScreen(
         }
 
         if (current != null) {
+            if (current.lane != null) {
+                item {
+                    Text(
+                        text = "Discovery lane · ${current.lane.label}" +
+                            if (current.failedQueries.isNotEmpty()) {
+                                " · ${current.failedQueries.size} query lane(s) unavailable"
+                            } else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Muted,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                    )
+                }
+            }
             if (current.offlineOnly) {
                 item {
                     InlineNotice(
@@ -409,6 +452,41 @@ fun SearchScreen(
                 }
             }
 
+            if (current.hasMore) {
+                item {
+                    if (loadingMore) ThinProgress(Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                    TextButton(
+                        onClick = {
+                            if (loadingMore) return@TextButton
+                            loadingMore = true
+                            scope.launch {
+                                val next = app.searchRepository.search(
+                                    query = submitted,
+                                    category = ContentCategory.fromKey(submittedCategoryKey),
+                                    lane = DiscoveryLane.fromKey(laneKey),
+                                    cursor = current.cursor
+                                )
+                                outcome = current.copy(
+                                    local = (current.local + next.local).distinctBy { it.id },
+                                    approved = (current.approved + next.approved).distinctBy { it.id },
+                                    candidates = (current.candidates + next.candidates)
+                                        .distinctBy { it.track.id },
+                                    blockedCount = current.blockedCount + next.blockedCount,
+                                    cursor = next.cursor,
+                                    failedQueries = next.failedQueries,
+                                    error = next.error
+                                )
+                                error = next.error
+                                loadingMore = false
+                            }
+                        },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    ) {
+                        Text("Load more verified results", color = Olive)
+                    }
+                }
+            }
+
             if (error != null) {
                 item {
                     Spacer(Modifier.height(18.dp))
@@ -445,7 +523,7 @@ fun SearchScreen(
                     Text(candidate.track.artist, style = MaterialTheme.typography.bodyMedium, color = IvoryDim)
                     Spacer(Modifier.height(14.dp))
                     Text(
-                        text = "Advisory classification: ${candidate.classification.category.label} (${candidate.classification.score}/100).",
+                        text = "Advisory classification: ${candidate.classification.category.label} (${candidate.classification.score}/100) · ${candidate.classification.confidence.name.replace('_', ' ')}.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = IvoryDim
                     )
@@ -464,7 +542,18 @@ fun SearchScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { candidateInfo = null }) { Text("Close", color = Olive) }
+                Row {
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                app.preferences.submitReview(ReviewSubmission.from(candidate))
+                                onMessage("Added to the local review queue")
+                            }
+                            candidateInfo = null
+                        }
+                    ) { Text("Queue for review", color = Olive) }
+                    TextButton(onClick = { candidateInfo = null }) { Text("Close", color = Olive) }
+                }
             },
             dismissButton = {
                 TextButton(onClick = { candidateInfo = null; onOpenPolicy() }) {

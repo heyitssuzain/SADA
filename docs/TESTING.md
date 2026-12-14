@@ -25,6 +25,13 @@ The suite is pure JVM: no emulator, device or network. `unitTests.isReturnDefaul
 | 11 | Classification is advisory only | `ContentClassifierTest` (6 cases) + gateway candidate assertions |
 | 12 | Queue arithmetic is correct | `PlaybackQueueTest` (9 cases) |
 | 13 | Playlist reorder persistence math | `PlaylistOrderTest` (5 cases) |
+| 14 | Multi-query discovery and language routing | `DiscoveryEngineTest` (6 cases) |
+| 15 | Pagination and exact-ID deduplication | `DiscoveryEngineTest` (`pagination...`, `results are deduplicated...`) |
+| 16 | Category classification and confidence | `ClassificationConfidenceTest` (5 cases) |
+| 17 | False-positive rejection and creator non-approval | `ClassificationConfidenceTest` |
+| 18 | Suspended recording cannot be reactivated by an older update | `RegistryUpdateTest` |
+| 19 | Invalid signature and stale catalog version rejection | `RegistryManifestVerifierTest`; `RegistryUpdateTest` |
+| 20 | Review submission exports the exact identity | `RegistryUpdateTest.review submission export round trips exact identity` |
 
 Additional coverage:
 
@@ -39,7 +46,7 @@ Additional coverage:
 - They do not instantiate Room, Media3 or Android `Context`.
 - They do not exercise real stream resolution or provider availability.
 - They do not prove that a UI tap reaches the gate; that is enforced by code review and the call sites listed in `docs/VERIFICATION.md`.
-- They do not test a signed updater end-to-end because no updater is wired.
+- They do not download a real catalog over HTTP; the fetch/verification/merge policy is tested as pure JVM logic and signature verification is tested with a generated RSA key.
 
 ## Manual QA checklist
 
@@ -63,6 +70,6 @@ Run this against CI artifacts on an Android 8.0+ device:
 
 Tests run before `assembleDebug`/`assembleRelease`. A failing test stops the workflow before artifacts are produced. On failure, the `sada-test-report` artifact contains the HTML report.
 
-Latest verified run: [`49232495007`](https://github.com/heyitssuzain/SADA/actions/runs/49232495007) on commit `a44c2e1` (14 December 2026) passed every step and produced `sada-debug-apk` and `sada-release-apk`.
+Latest verified local run: Gradle 8.11.1 `:app:testDebugUnitTest` — **BUILD SUCCESSFUL** on 14 December 2026, including the new discovery, confidence, catalog-update and review-export tests.
 
 The workflow also uploads `sada-build-log` on every run, including failed ones. That keeps dependency-resolution, compilation and test failures inspectable without authenticated access to raw job logs. The test step retries only when the log shows a repository/network error, so a genuine failing assertion still fails immediately. A Maven Central mirror is listed ahead of the canonical host because shared CI IPs can be rate-limited with HTTP 429.

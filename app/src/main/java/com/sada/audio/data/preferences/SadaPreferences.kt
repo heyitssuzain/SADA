@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.sada.audio.content.ReviewSubmission
+import com.sada.audio.content.ReviewSubmissionCodec
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -35,6 +37,7 @@ class SadaPreferences(private val context: Context) {
         val COUPLE_DISPLAY_NAME = stringPreferencesKey("couple_display_name")
         val COUPLE_LAN_RECONNECT = booleanPreferencesKey("couple_lan_reconnect")
         val UI_LANGUAGE = stringPreferencesKey("ui_language")
+        val REVIEW_SUBMISSIONS = stringPreferencesKey("review_submissions")
     }
 
     /** Interface language: en, ur, ar or hi. Content metadata keeps its own language. */
@@ -148,6 +151,43 @@ class SadaPreferences(private val context: Context) {
         context.dataStore.edit { prefs ->
             prefs.remove(Keys.RECENT_SEARCHES)
         }
+    }
+
+    // ------------------------------------------------------------------------------------
+    // Review submissions (local queue, exported by the user)
+    // ------------------------------------------------------------------------------------
+
+    /** Candidate-review requests, newest first. Never changes the verified registry. */
+    val reviewSubmissions: Flow<List<ReviewSubmission>> = context.dataStore.data.map { prefs ->
+        ReviewSubmissionCodec.decode(prefs[Keys.REVIEW_SUBMISSIONS])
+    }
+
+    val reviewSubmissionsJson: Flow<String> = context.dataStore.data.map { prefs ->
+        ReviewSubmissionCodec.encode(ReviewSubmissionCodec.decode(prefs[Keys.REVIEW_SUBMISSIONS]))
+    }
+
+    suspend fun submitReview(submission: ReviewSubmission) {
+        if (submission.recordingId.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val current = ReviewSubmissionCodec.decode(prefs[Keys.REVIEW_SUBMISSIONS])
+            val updated = (listOf(submission) + current.filterNot {
+                it.recordingId == submission.recordingId
+            }).take(100)
+            prefs[Keys.REVIEW_SUBMISSIONS] = ReviewSubmissionCodec.encode(updated)
+        }
+    }
+
+    suspend fun removeReviewSubmission(recordingId: String) {
+        context.dataStore.edit { prefs ->
+            val current = ReviewSubmissionCodec.decode(prefs[Keys.REVIEW_SUBMISSIONS])
+            prefs[Keys.REVIEW_SUBMISSIONS] = ReviewSubmissionCodec.encode(
+                current.filterNot { it.recordingId == recordingId }
+            )
+        }
+    }
+
+    suspend fun clearReviewSubmissions() {
+        context.dataStore.edit { prefs -> prefs.remove(Keys.REVIEW_SUBMISSIONS) }
     }
 
     // ------------------------------------------------------------------------------------

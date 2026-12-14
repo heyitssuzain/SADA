@@ -32,8 +32,27 @@ class InnerTubeApiClient {
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
-    suspend fun search(query: String): Result<List<Track>> = withContext(Dispatchers.IO) {
-        if (query.isBlank()) return@withContext Result.success(emptyList())
+    /**
+     * One page of provider results. `continuation` is the opaque token returned with the
+     * previous page; when present the endpoint is asked for the next page instead of a fresh
+     * query. The language hint controls the provider UI/content language only.
+     */
+    data class SearchPage(
+        val tracks: List<Track>,
+        val continuation: String? = null
+    )
+
+    suspend fun search(query: String): Result<List<Track>> =
+        searchPage(query).map { it.tracks }
+
+    suspend fun searchPage(
+        query: String,
+        continuation: String? = null,
+        languageCode: String = "en"
+    ): Result<SearchPage> = withContext(Dispatchers.IO) {
+        if (query.isBlank() && continuation.isNullOrBlank()) {
+            return@withContext Result.success(SearchPage(emptyList()))
+        }
 
         try {
             val url = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false"
@@ -42,13 +61,17 @@ class InnerTubeApiClient {
                     put("client", JSONObject().apply {
                         put("clientName", "WEB_REMIX")
                         put("clientVersion", "1.20241113.01.00")
-                        put("hl", "en")
-                        put("gl", "US")
+                        put("hl", providerLanguage(languageCode))
+                        put("gl", providerRegion(languageCode))
                     })
                 })
-                put("query", query)
-                // Filter for songs/videos
-                put("params", "Eg-KAQwIARAAGAAgACgAMABqChAEEAMQCRAFEAo=")
+                if (!continuation.isNullOrBlank()) {
+                    put("continuation", continuation)
+                } else {
+                    put("query", query)
+                    // Filter for songs/videos.
+                    put("params", "Eg-KAQwIARAAGAAgACgAMABqChAEEAMQCRAFEAo=")
+                }
             }
 
             val request = Request.Builder()
@@ -60,26 +83,49 @@ class InnerTubeApiClient {
 
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    return@withContext searchFallbackYouTube(query)
+                    return@withContext if (continuation.isNullOrBlank()) {
+                        searchFallbackPage(query, null, languageCode)
+                    } else {
+                        Result.failure(Exception("Search page failed with HTTP ${response.code}"))
+                    }
                 }
 
-                val bodyString = response.body?.string() ?: return@withContext Result.success(emptyList())
-                // Rank so the requested original recording is offered first, not a
-                // remix/slowed+reverb upload that merely scored well in relevance order.
-                val tracks = SearchRanking.rank(query, parseSearchResponse(bodyString))
-                if (tracks.isNotEmpty()) {
-                    Result.success(tracks)
+                val bodyString = response.body?.string()
+                    ?: return@withContext Result.success(SearchPage(emptyList()))
+                val root = runCatching { JSONObject(bodyString) }.getOrNull()
+                    ?: return@withContext Result.success(SearchPage(emptyList()))
+
+                val tracks = if (continuation.isNullOrBlank()) {
+                    // Preserve the existing, field-tested initial parser.
+                    SearchRanking.rank(query, parseSearchResponse(bodyString))
                 } else {
-                    searchFallbackYouTube(query)
+                    // Continuation payloads use a different envelope; a typed walker is more
+                    // robust than guessing one shelf shape.
+                    collectMusicTracks(root)
+                }
+                val page = SearchPage(tracks, findAnyContinuationToken(root))
+
+                if (page.tracks.isNotEmpty() || !continuation.isNullOrBlank()) {
+                    Result.success(page)
+                } else {
+                    searchFallbackPage(query, null, languageCode)
                 }
             }
         } catch (e: Exception) {
             Log.w(TAG, "Primary InnerTube search failed, trying fallback: ${e.message}")
-            searchFallbackYouTube(query)
+            if (continuation.isNullOrBlank()) {
+                searchFallbackPage(query, null, languageCode)
+            } else {
+                Result.failure(e)
+            }
         }
     }
 
-    private suspend fun searchFallbackYouTube(query: String): Result<List<Track>> = withContext(Dispatchers.IO) {
+    private suspend fun searchFallbackPage(
+        query: String,
+        continuation: String?,
+        languageCode: String
+    ): Result<SearchPage> = withContext(Dispatchers.IO) {
         try {
             val url = "https://www.youtube.com/youtubei/v1/search?prettyPrint=false"
             val requestBodyJson = JSONObject().apply {
@@ -87,11 +133,15 @@ class InnerTubeApiClient {
                     put("client", JSONObject().apply {
                         put("clientName", "WEB")
                         put("clientVersion", "2.20241113.00.00")
-                        put("hl", "en")
-                        put("gl", "US")
+                        put("hl", providerLanguage(languageCode))
+                        put("gl", providerRegion(languageCode))
                     })
                 })
-                put("query", "$query music audio")
+                if (!continuation.isNullOrBlank()) {
+                    put("continuation", continuation)
+                } else {
+                    put("query", "$query music audio")
+                }
             }
 
             val request = Request.Builder()
@@ -104,16 +154,107 @@ class InnerTubeApiClient {
                 if (!response.isSuccessful) {
                     return@withContext Result.failure(Exception("Search failed with HTTP ${response.code}"))
                 }
-                val bodyString = response.body?.string() ?: return@withContext Result.success(emptyList())
-                // Rank with the user's original query text (this endpoint searched
-                // "$query music audio"), so covers/remixes don't outrank the original.
-                val tracks = SearchRanking.rank(query, parseGeneralYouTubeSearch(bodyString))
-                Result.success(tracks)
+                val bodyString = response.body?.string()
+                    ?: return@withContext Result.success(SearchPage(emptyList()))
+                val root = runCatching { JSONObject(bodyString) }.getOrNull()
+                    ?: return@withContext Result.success(SearchPage(emptyList()))
+                val tracks = if (continuation.isNullOrBlank()) {
+                    SearchRanking.rank(query, parseGeneralYouTubeSearch(bodyString))
+                } else {
+                    collectGeneralYouTubeTracks(root)
+                }
+                Result.success(SearchPage(tracks, findAnyContinuationToken(root)))
             }
         } catch (e: Exception) {
             Log.e(TAG, "All search attempts failed: ${e.message}", e)
             Result.failure(e)
         }
+    }
+
+    private fun providerLanguage(code: String): String = when (code.lowercase()) {
+        "ar" -> "ar"
+        "ur" -> "ur"
+        "hi" -> "hi"
+        else -> "en"
+    }
+
+    private fun providerRegion(code: String): String = when (code.lowercase()) {
+        "ar" -> "SA"
+        "ur" -> "PK"
+        "hi" -> "IN"
+        else -> "US"
+    }
+
+    /**
+     * Walks a response generically for music list items and continuation tokens. This is used
+     * for continuation payloads, whose envelope differs from an initial search response.
+     */
+    private fun collectMusicTracks(root: JSONObject): List<Track> {
+        val byId = LinkedHashMap<String, Track>()
+        fun walk(value: Any?) {
+            when (value) {
+                is JSONObject -> {
+                    value.optJSONObject("musicResponsiveListItemRenderer")?.let { item ->
+                        parseMusicResponsiveListItem(item)?.let { track ->
+                            byId.putIfAbsent(track.id, track)
+                        }
+                    }
+                    for (key in value.keys()) walk(value.opt(key))
+                }
+                is JSONArray -> for (i in 0 until value.length()) walk(value.opt(i))
+            }
+        }
+        walk(root)
+        return byId.values.toList()
+    }
+
+    private fun collectGeneralYouTubeTracks(root: JSONObject): List<Track> {
+        val byId = LinkedHashMap<String, Track>()
+        fun walk(value: Any?) {
+            when (value) {
+                is JSONObject -> {
+                    value.optJSONObject("videoRenderer")?.let { renderer ->
+                        parseVideoRenderer(renderer)?.let { track ->
+                            byId.putIfAbsent(track.id, track)
+                        }
+                    }
+                    for (key in value.keys()) walk(value.opt(key))
+                }
+                is JSONArray -> for (i in 0 until value.length()) walk(value.opt(i))
+            }
+        }
+        walk(root)
+        return byId.values.toList()
+    }
+
+    /** Finds the first continuation token anywhere in a response envelope. */
+    private fun findAnyContinuationToken(root: JSONObject): String? {
+        var found: String? = null
+        fun walk(value: Any?) {
+            if (found != null) return
+            when (value) {
+                is JSONObject -> {
+                    val next = value.optJSONObject("nextContinuationData")
+                        ?.optString("continuation")
+                        ?.takeIf { it.isNotBlank() }
+                    if (next != null) {
+                        found = next
+                        return
+                    }
+                    val command = value.optJSONObject("continuationCommand")
+                        ?.optString("token")
+                        ?.takeIf { it.isNotBlank() }
+                    if (command != null) {
+                        found = command
+                        return
+                    }
+                    for (key in value.keys()) walk(value.opt(key))
+                }
+                is JSONArray -> for (i in 0 until value.length()) walk(value.opt(i))
+            }
+        }
+        walk(root)
+        return found
     }
 
     suspend fun getSuggestions(query: String): List<String> = withContext(Dispatchers.IO) {
@@ -239,7 +380,8 @@ class InnerTubeApiClient {
                 title = title,
                 artist = artist,
                 durationSeconds = durationSeconds,
-                artworkUrl = artworkUrl
+                artworkUrl = artworkUrl,
+                channel = artist
             )
         } catch (e: Exception) {
             return null
@@ -451,6 +593,50 @@ class InnerTubeApiClient {
             if (token.isNotBlank()) return token
         }
         return null
+    }
+
+    private fun parseVideoRenderer(videoRenderer: JSONObject): Track? {
+        val videoId = videoRenderer.optString("videoId")
+        if (videoId.isBlank()) return null
+
+        val titleObj = videoRenderer.optJSONObject("title")
+        val title = titleObj?.optJSONArray("runs")?.optJSONObject(0)?.optString("text")
+            ?: titleObj?.optString("simpleText") ?: return null
+
+        val ownerObj = videoRenderer.optJSONObject("ownerText")
+            ?: videoRenderer.optJSONObject("shortBylineText")
+        val artist = ownerObj?.optJSONArray("runs")?.optJSONObject(0)?.optString("text")
+            ?: "YouTube Music"
+
+        val lengthText = videoRenderer.optJSONObject("lengthText")?.optString("simpleText") ?: ""
+        val durationSeconds = parseDurationToSeconds(lengthText)
+
+        val thumbnailArray = videoRenderer.optJSONObject("thumbnail")
+            ?.optJSONArray("thumbnails")
+        val chosen = ArtworkUrlResolver.chooseLargest(parseThumbnails(thumbnailArray))
+        val artworkUrl = ArtworkUrlResolver.bestUrl(videoId, chosen)
+
+        val description = videoRenderer.optJSONArray("detailedMetadataSnippets")
+            ?.optJSONObject(0)
+            ?.optJSONObject("snippetText")
+            ?.optJSONArray("runs")
+            ?.let { runs ->
+                buildString {
+                    for (i in 0 until runs.length()) {
+                        append(runs.optJSONObject(i)?.optString("text").orEmpty())
+                    }
+                }.trim().takeIf { it.isNotEmpty() }
+            }
+
+        return Track(
+            id = videoId,
+            title = title,
+            artist = artist,
+            durationSeconds = durationSeconds,
+            artworkUrl = artworkUrl,
+            channel = artist,
+            description = description
+        )
     }
 
     private fun parseThumbnails(array: JSONArray?): List<ArtworkThumbnail> {
