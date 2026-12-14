@@ -142,8 +142,10 @@ fun PlaylistScreen(
                     onOpenPlayer()
                 },
                 onToggleFavorite = {
-                    app.musicRepository.toggleFavorite(track)
-                    onMessage(if (track.id in favoriteIds) "Removed from favourites" else "Added to favourites")
+                    scope.launch {
+                        app.musicRepository.toggleFavorite(track)
+                        onMessage(if (track.id in favoriteIds) "Removed from favourites" else "Added to favourites")
+                    }
                 },
                 onPlayNext = {
                     app.playerManager.playNext(track)

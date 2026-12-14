@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -37,6 +38,7 @@ import com.sada.audio.ui.theme.Ivory
 import com.sada.audio.ui.theme.IvoryDim
 import com.sada.audio.ui.theme.Muted
 import com.sada.audio.ui.theme.Olive
+import kotlinx.coroutines.launch
 
 @Composable
 fun CategoryScreen(
@@ -48,6 +50,7 @@ fun CategoryScreen(
     onMessage: (String) -> Unit
 ) {
     val app = SadaApplication.from(LocalContext.current)
+    val scope = rememberCoroutineScope()
     val category = ContentCategory.fromKey(categoryKey)
     val records by app.registryRepository.records.collectAsStateWithLifecycle(emptyList())
     val favorites by app.musicRepository.getFavorites().collectAsStateWithLifecycle(emptyList())
@@ -137,8 +140,10 @@ fun CategoryScreen(
                     onOpenPlayer()
                 },
                 onToggleFavorite = {
-                    app.musicRepository.toggleFavorite(track)
-                    onMessage(if (track.id in favoriteIds) "Removed from favourites" else "Added to favourites")
+                    scope.launch {
+                        app.musicRepository.toggleFavorite(track)
+                        onMessage(if (track.id in favoriteIds) "Removed from favourites" else "Added to favourites")
+                    }
                 },
                 onPlayNext = {
                     app.playerManager.playNext(track)

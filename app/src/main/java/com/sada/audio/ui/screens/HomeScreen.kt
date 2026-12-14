@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +55,7 @@ import com.sada.audio.ui.theme.Ivory
 import com.sada.audio.ui.theme.IvoryDim
 import com.sada.audio.ui.theme.Muted
 import com.sada.audio.ui.theme.Olive
+import kotlinx.coroutines.launch
 import java.time.LocalTime
 
 @Composable
@@ -65,6 +67,7 @@ fun HomeScreen(
     onMessage: (String) -> Unit
 ) {
     val app = SadaApplication.from(LocalContext.current)
+    val scope = rememberCoroutineScope()
     val records by app.registryRepository.records.collectAsStateWithLifecycle(emptyList())
     val history by app.musicRepository.getRecentlyPlayed(12).collectAsStateWithLifecycle(emptyList())
     val favorites by app.musicRepository.getFavorites().collectAsStateWithLifecycle(emptyList())
@@ -272,8 +275,10 @@ fun HomeScreen(
                 offlineGranted = record?.offlinePermission?.name == "GRANTED",
                 onPlay = { start(track) },
                 onToggleFavorite = {
-                    app.musicRepository.toggleFavorite(track)
-                    onMessage(if (track.id in favoriteIds) "Removed from favourites" else "Added to favourites")
+                    scope.launch {
+                        app.musicRepository.toggleFavorite(track)
+                        onMessage(if (track.id in favoriteIds) "Removed from favourites" else "Added to favourites")
+                    }
                 },
                 onPlayNext = {
                     app.playerManager.playNext(track)

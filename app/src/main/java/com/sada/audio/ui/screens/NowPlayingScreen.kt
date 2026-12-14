@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +64,7 @@ import com.sada.audio.ui.theme.IvoryDim
 import com.sada.audio.ui.theme.Muted
 import com.sada.audio.ui.theme.Olive
 import com.sada.audio.ui.theme.SurfaceHigh
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -74,6 +76,7 @@ fun NowPlayingScreen(
     onMessage: (String) -> Unit
 ) {
     val app = SadaApplication.from(LocalContext.current)
+    val scope = rememberCoroutineScope()
     val playback by app.playerManager.playbackState.collectAsStateWithLifecycle()
     val favorites by app.musicRepository.getFavorites().collectAsStateWithLifecycle(emptyList())
     val sleepMinutes by app.playerManager.sleepTimerMinutes.collectAsStateWithLifecycle()
@@ -373,8 +376,10 @@ fun NowPlayingScreen(
                 label = if (favorite) "Saved" else "Save",
                 active = favorite,
                 onClick = {
-                    app.musicRepository.toggleFavorite(track)
-                    onMessage(if (favorite) "Removed from favourites" else "Added to favourites")
+                    scope.launch {
+                        app.musicRepository.toggleFavorite(track)
+                        onMessage(if (favorite) "Removed from favourites" else "Added to favourites")
+                    }
                 }
             )
             PlayerAction(

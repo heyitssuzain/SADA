@@ -3,7 +3,7 @@ package com.sada.audio.playback
 import com.sada.audio.domain.model.Track
 
 /**
- * The small, stable seam between Sada's existing player and Couple Space.
+ * The small, stable seam between SADA's local player and a remote control surface.
  *
  * The player never imports the networking layer. It emits intent-level events after a local
  * user action and accepts a remote command through [MusicPlayerManager.applyRemotePlayback].
@@ -17,6 +17,7 @@ enum class PlaybackSyncEventType {
     SEEK,
     NEXT,
     PREVIOUS,
+    RATE,
     QUEUE
 }
 

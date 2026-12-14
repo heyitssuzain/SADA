@@ -213,7 +213,7 @@ private fun SadaRoot(reduced: Boolean) {
                 if (currentRoute != null && currentRoute in rootRoutes) {
                     SadaBottomBar(
                         currentRoute = currentRoute,
-                        onSelect = ::openRoot
+                        onSelect = openRoot
                     )
                 }
             }

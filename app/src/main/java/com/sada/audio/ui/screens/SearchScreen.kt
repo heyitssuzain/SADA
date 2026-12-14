@@ -337,7 +337,7 @@ fun SearchScreen(
                             app.playerManager.playTrack(track, current.approved.ifEmpty { current.local })
                             onOpenPlayer()
                         },
-                        onToggleFavorite = { toggleFavorite(app, track, favoriteIds, onMessage) },
+                        onToggleFavorite = { scope.launch { toggleFavorite(app, track, favoriteIds, onMessage) } },
                         onPlayNext = { app.playerManager.playNext(track); onMessage("Playing next") },
                         onAddToQueue = { app.playerManager.addToQueue(track); onMessage("Added to queue") },
                         onOpenCreator = { onCreator(track.artist) },
@@ -364,7 +364,7 @@ fun SearchScreen(
                             app.playerManager.playTrack(track, current.approved)
                             onOpenPlayer()
                         },
-                        onToggleFavorite = { toggleFavorite(app, track, favoriteIds, onMessage) },
+                        onToggleFavorite = { scope.launch { toggleFavorite(app, track, favoriteIds, onMessage) } },
                         onPlayNext = { app.playerManager.playNext(track); onMessage("Playing next") },
                         onAddToQueue = { app.playerManager.addToQueue(track); onMessage("Added to queue") },
                         onOpenCreator = { onCreator(track.artist) },
@@ -480,7 +480,7 @@ fun SearchScreen(
     }
 }
 
-private fun toggleFavorite(
+private suspend fun toggleFavorite(
     app: SadaApplication,
     track: com.sada.audio.domain.model.Track,
     favoriteIds: Set<String>,

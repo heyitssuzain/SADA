@@ -371,6 +371,7 @@ private fun ApprovedTrackRow(
     onCreator: (String) -> Unit,
     onMessage: (String) -> Unit
 ) {
+    val scope = rememberCoroutineScope()
     val approved = app.gateway.isApproved(track.id)
     if (!approved) {
         Row(
@@ -398,8 +399,10 @@ private fun ApprovedTrackRow(
             onOpenPlayer()
         },
         onToggleFavorite = {
-            app.musicRepository.toggleFavorite(track)
-            onMessage(if (isFavorite) "Removed from favourites" else "Added to favourites")
+            scope.launch {
+                app.musicRepository.toggleFavorite(track)
+                onMessage(if (isFavorite) "Removed from favourites" else "Added to favourites")
+            }
         },
         onPlayNext = { app.playerManager.playNext(track); onMessage("Playing next") },
         onAddToQueue = { app.playerManager.addToQueue(track); onMessage("Added to queue") },
