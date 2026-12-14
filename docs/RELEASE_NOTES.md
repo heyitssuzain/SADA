@@ -9,6 +9,30 @@ results stay out of the queue, and clearly unrelated mainstream audio is blocked
 
 There is no account, no cloud library, no advertising SDK and no analytics.
 
+## New in v1.3.0
+
+- **Warm clay redesign**: ivory and sunflower palette, soft raised clay surfaces, generous
+  spacing, prominent artwork and reduced-motion-aware transitions.
+- **Hafiz Tahir Qadri feature**: official channel, recent and genuinely popular uploads,
+  artist profile, Follow and View All.
+- **Verified channel directory**: 121 official channels with stable ids, handles, categories,
+  languages, countries and artwork — reciters, organisations, scholars, Qur'an, international
+  and Dawat-e-Islami groups. Channel pages load recent uploads and show a Popular list only
+  when the provider returns real view counts.
+- **Home listening desk**: featured artist, followed channels, scholar shortcuts, Naat,
+  Nasheed, speech, Qur'an and Hamd shelves, plus Recently Played.
+- **My Islamic Audio Preferences**: twelve category toggles, followed reciters/scholars and
+  channels, mute/block, and discovery filters applied consistently on-device. Followed
+  content is ranked first.
+- **Global search**: recordings through the existing InnerTube client, plus verified
+  reciters, scholars, channels and categories.
+- **Downloads and offline library**: eligibility, progress, failure, pause/resume/retry/delete
+  and storage usage, still gated by the existing registry grant.
+- **Preserved playback stack**: Media3, MediaSessionService, queue, background playback,
+  Room and DataStore behaviour are unchanged.
+- **Explore is still available** from the Channels header, alongside the original category,
+  language-lane and registry screens.
+
 ## Highlights
 
 - **Dynamic Islamic discovery**: Naat, Arabic and Urdu Nasheed, Manqabat, Hamd, Qur'an
@@ -23,16 +47,10 @@ There is no account, no cloud library, no advertising SDK and no analytics.
     immediately through the existing native resolver.
   - `REVIEW` — ambiguous, description-only, channel-only or conflicting metadata. Never queued.
   - `BLOCK` — mainstream/Bollywood/pop/anime/remix/sports or similar unrelated content.
-- **Dynamic Home hero**: full-bleed artwork, real creator/category/duration metadata, Play,
-  manual swipe, pagination dots, restrained auto-rotation, skeleton loading and an offline
-  metadata cache. Opening Home never autoplays audio.
-- **Eight discovery rails**: Naat, Nasheeds, Arabic Nasheeds, Manqabat, Bayan & Taqreer, Quran,
-  Hamd & Durood, and Recently Discovered, followed by Continue Listening and Recently Played.
-  Sections are labelled as discoveries, not fabricated trending rankings.
 - **Signed registry overrides**: an exact recording can still be approved, suspended or
   rejected by a signed manifest. A suspension overrides metadata ALLOW. Downloads remain
   registry-only and streaming-only unless an explicit offline grant exists.
-- **Player**: the Now Playing screen is edge-to-edge with safe-area-aware controls, while the
+- **Player**: the Now Playing screen uses large artwork and safe-area-aware controls, while the
   existing Media3 player, queue, media session, background playback and stream re-resolution
   are preserved.
 - **New adaptive launcher icon**: charcoal, champagne and olive crescent + mosque + audio mark
@@ -56,7 +74,10 @@ sha256sum -c SADA-<tag>-release.apk.sha256
 
 - JVM tests cover dynamic ALLOW playback, REVIEW/BLOCK exclusion, Arabic/Urdu/Hindi routing,
   false-positive rejection, description-only ambiguity, registry suspensions, pagination,
-  deduplication, Home feed assembly/cache and existing playback queue rules.
+  deduplication, Home feed assembly/cache, personal audio preference rules and existing
+  playback queue rules.
+- The verified directory was checked against the provider by exact channel id; the catalog
+  ships only official entries and intentionally leaves unverified channels out.
 - CI verifies the release APK with `apksigner` before publishing this release.
 - The APK is signed with the repository's demo release key. It is installable and updatable
   for testing, but it is **not** a store-ready signing identity.
