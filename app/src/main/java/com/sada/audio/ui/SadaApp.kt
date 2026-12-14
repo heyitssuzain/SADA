@@ -54,7 +54,10 @@ import com.sada.audio.ui.components.Hairline
 import com.sada.audio.ui.components.MiniPlayer
 import com.sada.audio.ui.components.SadaIcons
 import com.sada.audio.ui.components.ThinProgress
+import com.sada.audio.ui.screens.AudioPreferencesScreen
 import com.sada.audio.ui.screens.CategoryScreen
+import com.sada.audio.ui.screens.ChannelProfileScreen
+import com.sada.audio.ui.screens.ChannelsScreen
 import com.sada.audio.ui.screens.CreatorScreen
 import com.sada.audio.ui.screens.ExploreScreen
 import com.sada.audio.ui.screens.HomeScreen
@@ -70,6 +73,7 @@ import com.sada.audio.ui.theme.IvoryDim
 import com.sada.audio.ui.theme.LocalReducedMotion
 import com.sada.audio.ui.theme.Muted
 import com.sada.audio.ui.theme.Olive
+import com.sada.audio.ui.theme.Surface
 import com.sada.audio.ui.theme.SurfaceHigh
 import com.sada.audio.ui.theme.rememberSystemAnimationsDisabled
 import kotlinx.coroutines.launch
@@ -82,7 +86,7 @@ private data class RootDestination(
 
 private val rootDestinations = listOf(
     RootDestination("home", "Home", SadaIcons.Home),
-    RootDestination("explore", "Explore", SadaIcons.Explore),
+    RootDestination("channels", "Channels", SadaIcons.Explore),
     RootDestination("search", "Search", SadaIcons.Search),
     RootDestination("library", "Library", SadaIcons.Library),
     RootDestination("settings", "Settings", SadaIcons.Settings)
@@ -246,26 +250,58 @@ private fun SadaRoot(reduced: Boolean) {
                     onOpenPlayer = openPlayer,
                     onCategory = { navController.navigate("category/${it.key}") },
                     onCreator = { navController.navigate("creator/${Uri.encode(it)}") },
+                    onChannel = { navController.navigate("channel/${Uri.encode(it)}") },
                     onSearch = { openRoot("search") },
                     onOpenPolicy = { openInfo("policy") },
+                    onPreferences = { navController.navigate("preferences") },
                     onMessage = showMessage
                 )
             }
 
+            composable("channels") {
+                ChannelsScreen(
+                    onOpenChannel = { navController.navigate("channel/${Uri.encode(it)}") },
+                    onPreferences = { navController.navigate("preferences") },
+                    onExplore = { navController.navigate("explore") },
+                    onMessage = showMessage
+                )
+            }
+
+            composable("preferences") {
+                AudioPreferencesScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenChannel = { navController.navigate("channel/${Uri.encode(it)}") },
+                    onMessage = showMessage
+                )
+            }
+
+            composable("channel/{id}") { entry ->
+                ChannelProfileScreen(
+                    channelId = Uri.decode(entry.arguments?.getString("id").orEmpty()),
+                    onBack = { navController.popBackStack() },
+                    onOpenPlayer = openPlayer,
+                    onMessage = showMessage
+                )
+            }
+
+            // Legacy Explore surface kept reachable from the Channels header: categories,
+            // language lanes, registry picks and voices still work as before.
             composable("explore") {
                 ExploreScreen(
                     onCategory = { navController.navigate("category/${it.key}") },
                     onCreator = { navController.navigate("creator/${Uri.encode(it)}") },
                     onSearch = { openRoot("search") },
-                    onOpenPolicy = { openInfo("policy") }
+                    onOpenPolicy = { openInfo("policy") },
+                    onBack = { navController.popBackStack() }
                 )
             }
 
             composable("search") {
                 SearchScreen(
                     onOpenPlayer = openPlayer,
-                    onExplore = { openRoot("explore") },
+                    onExplore = { openRoot("channels") },
                     onCreator = { navController.navigate("creator/${Uri.encode(it)}") },
+                    onChannel = { navController.navigate("channel/${Uri.encode(it)}") },
                     onOpenPolicy = { openInfo("policy") },
                     onMessage = showMessage
                 )
@@ -285,6 +321,7 @@ private fun SadaRoot(reduced: Boolean) {
                 SettingsScreen(
                     onOpenPlayer = openPlayer,
                     onOpenLibrary = { openRoot("library") },
+                    onOpenPreferences = { navController.navigate("preferences") },
                     onOpenPolicy = { openInfo("policy") },
                     onOpenPrivacy = { openInfo("privacy") },
                     onOpenSources = { openInfo("sources") },
@@ -317,7 +354,7 @@ private fun SadaRoot(reduced: Boolean) {
                     playlistId = entry.arguments?.getString("id").orEmpty(),
                     onBack = { navController.popBackStack() },
                     onOpenPlayer = openPlayer,
-                    onExplore = { openRoot("explore") },
+                    onExplore = { openRoot("channels") },
                     onCreator = { navController.navigate("creator/${Uri.encode(it)}") },
                     onMessage = showMessage
                 )
@@ -350,7 +387,7 @@ private fun SadaBottomBar(
     currentRoute: String?,
     onSelect: (String) -> Unit
 ) {
-    Column(Modifier.background(Ink)) {
+    Column(Modifier.background(Surface)) {
         Hairline()
         Row(
             modifier = Modifier

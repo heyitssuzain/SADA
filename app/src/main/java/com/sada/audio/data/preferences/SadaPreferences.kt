@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.sada.audio.content.IslamicAudioPreferences
+import com.sada.audio.content.IslamicAudioPreferencesCodec
 import com.sada.audio.content.ReviewSubmission
 import com.sada.audio.content.ReviewSubmissionCodec
 import kotlinx.coroutines.flow.Flow
@@ -39,6 +41,8 @@ class SadaPreferences(private val context: Context) {
         val UI_LANGUAGE = stringPreferencesKey("ui_language")
         val REVIEW_SUBMISSIONS = stringPreferencesKey("review_submissions")
         val HOME_FEED_CACHE = stringPreferencesKey("home_feed_cache")
+        val ISLAMIC_AUDIO_PREFERENCES = stringPreferencesKey("islamic_audio_preferences")
+        val CHANNEL_CATALOG_OVERRIDE = stringPreferencesKey("channel_catalog_override")
     }
 
     /** Interface language: en, ur, ar or hi. Content metadata keeps its own language. */
@@ -329,5 +333,39 @@ class SadaPreferences(private val context: Context) {
 
     suspend fun setCoupleLanReconnectEnabled(enabled: Boolean) {
         context.dataStore.edit { prefs -> prefs[Keys.COUPLE_LAN_RECONNECT] = enabled }
+    }
+
+    // ------------------------------------------------------------------------------------
+    // My Islamic Audio Preferences (categories, follows, directory filters)
+    // ------------------------------------------------------------------------------------
+
+    val islamicAudioPreferences: Flow<IslamicAudioPreferences> = context.dataStore.data.map { prefs ->
+        IslamicAudioPreferencesCodec.decode(prefs[Keys.ISLAMIC_AUDIO_PREFERENCES])
+    }
+
+    suspend fun updateIslamicAudioPreferences(
+        transform: (IslamicAudioPreferences) -> IslamicAudioPreferences
+    ) {
+        context.dataStore.edit { prefs ->
+            val current = IslamicAudioPreferencesCodec.decode(prefs[Keys.ISLAMIC_AUDIO_PREFERENCES])
+            prefs[Keys.ISLAMIC_AUDIO_PREFERENCES] =
+                IslamicAudioPreferencesCodec.encode(transform(current))
+        }
+    }
+
+    suspend fun resetIslamicAudioPreferences() {
+        context.dataStore.edit { prefs -> prefs.remove(Keys.ISLAMIC_AUDIO_PREFERENCES) }
+    }
+
+    /** Signed or maintainer-provided catalog JSON. Blank removes the local override. */
+    val channelCatalogOverride: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.CHANNEL_CATALOG_OVERRIDE].orEmpty()
+    }
+
+    suspend fun setChannelCatalogOverride(json: String) {
+        context.dataStore.edit { prefs ->
+            if (json.isBlank()) prefs.remove(Keys.CHANNEL_CATALOG_OVERRIDE)
+            else prefs[Keys.CHANNEL_CATALOG_OVERRIDE] = json
+        }
     }
 }

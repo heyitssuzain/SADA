@@ -37,6 +37,7 @@ internal object TrackMetadataMerge {
             // actually carried metadata. This keeps dynamic ALLOW authorisation stable
             // through history/favourite writes that use a leaner Track copy.
             channel = incoming.channel?.takeIf { it.isNotBlank() } ?: existing.channel,
+            channelId = incoming.channelId?.takeIf { it.isNotBlank() } ?: existing.channelId,
             description = incoming.description?.takeIf { it.isNotBlank() } ?: existing.description,
             language = incoming.language?.takeIf { it.isNotBlank() } ?: existing.language,
             tags = incoming.tags.ifBlank { existing.tags },

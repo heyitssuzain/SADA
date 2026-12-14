@@ -30,6 +30,8 @@ data class Track(
     val provider: String = "YOUTUBE",
     /** Publishing channel, when discovery exposes it separately from the display artist. */
     val channel: String? = null,
+    /** Stable provider channel identity (YouTube `UC…` id), used for follows and filtering. */
+    val channelId: String? = null,
     /** Short provider description/snippet used only as advisory classification evidence. */
     val description: String? = null,
     /** BCP-47-ish language hint from the discovery lane, e.g. "ar", "ur", "hi", "en". */

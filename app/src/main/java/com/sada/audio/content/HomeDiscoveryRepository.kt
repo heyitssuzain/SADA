@@ -161,6 +161,7 @@ private data class CachedTrack(
     val durationSeconds: Long = 0,
     val artworkUrl: String = "",
     val channel: String? = null,
+    val channelId: String? = null,
     val description: String? = null,
     val language: String? = null,
     val tags: List<String> = emptyList(),
@@ -176,6 +177,7 @@ private data class CachedTrack(
         durationSeconds = durationSeconds,
         artworkUrl = artworkUrl,
         channel = channel,
+        channelId = channelId,
         description = description,
         language = language,
         tags = tags,
@@ -193,6 +195,7 @@ private data class CachedTrack(
             durationSeconds = track.durationSeconds,
             artworkUrl = track.artworkUrl,
             channel = track.channel,
+            channelId = track.channelId,
             description = track.description,
             language = track.language,
             tags = track.tags,
@@ -278,39 +281,67 @@ object HomeFeedCacheCodec {
 class HomeDiscoveryRepository(
     private val discovery: DiscoverySource,
     private val gateway: IslamicContentGateway,
-    private val preferences: SadaPreferences
+    private val preferences: SadaPreferences,
+    private val audioPreferences: IslamicAudioPreferencesRepository,
+    private val catalog: ChannelCatalogRepository
 ) {
 
     private val mutex = Mutex()
     private val _feed = MutableStateFlow(HomeFeed())
     val feed: StateFlow<HomeFeed> = _feed.asStateFlow()
 
+    /** Unfiltered assembled feed, so a preference change can be re-applied without refetching. */
+    private var rawFeed: HomeFeed = HomeFeed()
     private var cacheLoaded = false
 
     suspend fun load(force: Boolean = false) = mutex.withLock {
         if (!cacheLoaded) {
             cacheLoaded = true
             HomeFeedCacheCodec.decode(preferences.homeFeedCache.first())?.let { cached ->
-                _feed.value = cached
+                rawFeed = cached
+                _feed.value = applyPreferences(cached)
             }
         }
 
-        val current = _feed.value
-        val fresh = current.hero.isNotEmpty() &&
-            System.currentTimeMillis() - current.updatedAtEpochMs in 0..REFRESH_INTERVAL_MS
+        // Freshness is judged on the unfiltered feed: a strict preference filter can empty the
+        // visible hero while the underlying discovery data is still perfectly good.
+        val fresh = rawFeed.hero.isNotEmpty() &&
+            System.currentTimeMillis() - rawFeed.updatedAtEpochMs in 0..REFRESH_INTERVAL_MS
         if (!force && fresh) return@withLock
 
-        refreshLocked(current)
+        refreshLocked(rawFeed)
     }
 
     suspend fun refresh() = mutex.withLock {
-        refreshLocked(_feed.value)
+        refreshLocked(rawFeed)
+    }
+
+    /** Re-applies category/follow filters to the last assembled feed, without a network call. */
+    suspend fun reapplyPreferences() = mutex.withLock {
+        if (!cacheLoaded) {
+            cacheLoaded = true
+            HomeFeedCacheCodec.decode(preferences.homeFeedCache.first())?.let { cached ->
+                rawFeed = cached
+            }
+        }
+        if (rawFeed.hero.isNotEmpty()) {
+            _feed.value = applyPreferences(rawFeed)
+        }
     }
 
     private suspend fun refreshLocked(previous: HomeFeed) {
-        _feed.value = previous.copy(loading = previous.hero.isEmpty(), error = null)
+        catalog.load()
+        // Make sure gateway trust is populated even if the application-scope warm-up is still
+        // running; otherwise the first Home pass could under-trust verified channels.
+        gateway.updateVerifiedChannels(catalog.verifiedChannelIds())
+        _feed.value = applyPreferences(previous).copy(
+            loading = previous.hero.isEmpty(),
+            error = null
+        )
         val allowed = LinkedHashMap<String, List<Track>>()
         var failures = 0
+        val audioPrefs = audioPreferences.current()
+        val verifiedIds = catalog.verifiedChannelIds()
 
         // Small waves keep first paint reasonably fast without bursting the provider.
         for (chunk in HOME_PLANS.chunked(3)) {
@@ -324,11 +355,19 @@ class HomeDiscoveryRepository(
                     result.fold(
                         onSuccess = { page ->
                             val normalized = DiscoveryMerge.merge(listOf(page.tracks))
-                            val allowedTracks = gateway.evaluate(
+                            val approvedTracks = gateway.evaluate(
                                 normalized,
                                 categoryHint = plan.lane.category
                             ).approved
-                            allowed[plan.key] = allowedTracks
+                            allowed[plan.key] = AudioPreferenceFilter.rank(
+                                AudioPreferenceFilter.allowAll(
+                                    approvedTracks,
+                                    audioPrefs,
+                                    verifiedIds
+                                ),
+                                audioPrefs,
+                                verifiedIds
+                            )
                         },
                         onFailure = { failures++ }
                     )
@@ -338,7 +377,7 @@ class HomeDiscoveryRepository(
 
         val assembled = HomeFeedAssembler.assemble(allowed)
         if (assembled.hero.isEmpty() && previous.hero.isNotEmpty()) {
-            _feed.value = previous.copy(
+            _feed.value = applyPreferences(previous).copy(
                 loading = false,
                 fromCache = true,
                 error = "Could not refresh discoveries. Showing cached results."
@@ -346,7 +385,7 @@ class HomeDiscoveryRepository(
             return
         }
         if (assembled.hero.isEmpty()) {
-            _feed.value = previous.copy(
+            _feed.value = applyPreferences(previous).copy(
                 loading = false,
                 error = if (failures > 0) {
                     "Could not reach discovery. Check your connection and try again."
@@ -357,8 +396,25 @@ class HomeDiscoveryRepository(
             return
         }
 
-        _feed.value = assembled
+        rawFeed = assembled
+        _feed.value = applyPreferences(assembled)
         preferences.setHomeFeedCache(HomeFeedCacheCodec.encode(assembled))
+    }
+
+    private suspend fun applyPreferences(feed: HomeFeed): HomeFeed {
+        catalog.load()
+        val audioPrefs = audioPreferences.current()
+        val verifiedIds = catalog.verifiedChannelIds()
+        val hero = AudioPreferenceFilter.allowAll(feed.hero, audioPrefs, verifiedIds)
+        val rails = feed.rails.mapNotNull { rail ->
+            val tracks = AudioPreferenceFilter.rank(
+                AudioPreferenceFilter.allowAll(rail.tracks, audioPrefs, verifiedIds),
+                audioPrefs,
+                verifiedIds
+            )
+            if (tracks.isEmpty()) null else rail.copy(tracks = tracks)
+        }
+        return feed.copy(hero = hero, rails = rails)
     }
 
     private companion object {

@@ -89,6 +89,9 @@ fun LibraryScreen(
         records.filter { it.status == VerificationStatus.APPROVED }.map { it.recordingId }.toSet()
     }
     val downloadedById = remember(downloadedTracks) { downloadedTracks.associateBy { it.id } }
+    val storageBytes = remember(downloads) {
+        downloads.filter { it.status == "COMPLETED" }.sumOf { it.totalBytes }
+    }
 
     var tab by remember { mutableStateOf(LibraryTab.FAVOURITES) }
     var createOpen by remember { mutableStateOf(false) }
@@ -104,7 +107,7 @@ fun LibraryScreen(
             SadaHeader(
                 title = "Library",
                 eyebrow = "On this device",
-                subtitle = "${favorites.size} favourites · ${playlists.size} playlists · ${downloads.count { it.status == "COMPLETED" }} offline"
+                subtitle = "${favorites.size} favourites · ${playlists.size} playlists · ${downloads.count { it.status == "COMPLETED" }} offline · ${formatBytes(storageBytes)}"
             )
             Row(
                 modifier = Modifier
@@ -166,10 +169,16 @@ fun LibraryScreen(
             LibraryTab.DOWNLOADS -> {
                 item {
                     Text(
-                        text = "Offline copies are granted per recording. The bundled registry currently grants none, because the provider's terms are not clear enough to permit them.",
+                        text = "Eligibility: a recording can be saved only when its review grants an offline copy. Streaming remains available for every approved recording. This build grants no new offline copies because the provider's terms are not clear enough.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Muted,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                    )
+                    Text(
+                        text = "Storage used by offline copies: ${formatBytes(storageBytes)}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Olive,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
                     )
                     Text(
                         text = "Download quality is set in Settings.",
@@ -506,7 +515,8 @@ private fun DownloadRow(
                 )
                 Text(
                     text = when (download.status) {
-                        "COMPLETED" -> if (approved) "Ready offline" else "Suspended — not playable"
+                        "COMPLETED" -> (if (approved) "Ready offline" else "Suspended — not playable") +
+                            if (download.totalBytes > 0) " · ${formatBytes(download.totalBytes)}" else ""
                         "PAUSED" -> "Paused at ${download.progressPercent}%"
                         "FAILED" -> download.errorMessage ?: "Download failed"
                         else -> "${download.status.lowercase()} · ${download.progressPercent}%"
@@ -603,4 +613,11 @@ private fun PlaylistNameDialog(
             TextButton(onClick = onDismiss) { Text("Cancel", color = IvoryDim) }
         }
     )
+}
+
+private fun formatBytes(bytes: Long): String = when {
+    bytes <= 0L -> "0 MB"
+    bytes >= 1_073_741_824L -> String.format(java.util.Locale.US, "%.1f GB", bytes / 1_073_741_824.0)
+    bytes >= 1_048_576L -> String.format(java.util.Locale.US, "%.1f MB", bytes / 1_048_576.0)
+    else -> String.format(java.util.Locale.US, "%.0f KB", bytes / 1_024.0)
 }

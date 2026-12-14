@@ -344,8 +344,9 @@ class InnerTubeApiClient {
             }
             if (videoId.isNullOrBlank()) return null
 
-            // Artist and Duration
+            // Artist, stable channel identity and Duration
             var artist = "Unknown Artist"
+            var channelId: String? = null
             var durationSeconds = 0L
 
             if (flexColumns.length() > 1) {
@@ -359,6 +360,7 @@ class InnerTubeApiClient {
                     if (!artistCandidate.isNullOrBlank()) {
                         artist = artistCandidate
                     }
+                    channelId = browseIdOf(subCol.optJSONObject(0))
 
                     // Check last run for duration (e.g., "3:45")
                     val lastRun = subCol.optJSONObject(subCol.length() - 1)?.optString("text") ?: ""
@@ -381,11 +383,21 @@ class InnerTubeApiClient {
                 artist = artist,
                 durationSeconds = durationSeconds,
                 artworkUrl = artworkUrl,
-                channel = artist
+                channel = artist,
+                channelId = channelId
             )
         } catch (e: Exception) {
             return null
         }
+    }
+
+    private fun browseIdOf(run: JSONObject?): String? {
+        if (run == null) return null
+        val endpoint = run.optJSONObject("navigationEndpoint")
+            ?: run.optJSONObject("navigationEndpoint")
+        return endpoint?.optJSONObject("browseEndpoint")
+            ?.optString("browseId")
+            ?.takeIf { it.startsWith("UC") }
     }
 
     private fun parseGeneralYouTubeSearch(jsonString: String): List<Track> {
@@ -567,6 +579,213 @@ class InnerTubeApiClient {
         return null
     }
 
+    data class ChannelPage(
+        val tracks: List<Track>,
+        val continuation: String? = null
+    )
+
+    enum class ChannelSort(val token: String?) {
+        /** Provider "Latest" order for the channel's own videos tab. */
+        LATEST("EgZ2aWRlb3PyBgQKAjoA"),
+
+        /** Provider videos tab (mixed shelves); used as a fallback when sort changes. */
+        VIDEOS("EgZ2aWRlb3M%3D")
+    }
+
+    /**
+     * Reads a verified channel's own uploads through the same key-less InnerTube endpoint used
+     * for search. The channel id is the stable identity; no result from another channel is
+     * accepted into the returned page.
+     */
+    suspend fun browseChannelVideos(
+        channelId: String,
+        channelName: String,
+        sort: ChannelSort = ChannelSort.LATEST,
+        continuation: String? = null
+    ): Result<ChannelPage> = withContext(Dispatchers.IO) {
+        val cleanId = channelId.trim()
+        if (!cleanId.startsWith("UC")) {
+            return@withContext Result.failure(Exception("Invalid channel id"))
+        }
+        try {
+            val requestBodyJson = JSONObject().apply {
+                put("context", JSONObject().apply {
+                    put("client", JSONObject().apply {
+                        put("clientName", "WEB")
+                        put("clientVersion", "2.20241113.00.00")
+                        put("hl", "en")
+                        put("gl", "US")
+                    })
+                })
+                put("browseId", cleanId)
+                if (!continuation.isNullOrBlank()) {
+                    put("continuation", continuation)
+                } else {
+                    sort.token?.let { put("params", it) }
+                }
+            }
+            val request = Request.Builder()
+                .url("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false")
+                .post(requestBodyJson.toString().toRequestBody(jsonMediaType))
+                .addHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                .addHeader("Referer", "https://www.youtube.com/")
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    return@withContext Result.failure(
+                        Exception("Channel browse failed with HTTP ${response.code}")
+                    )
+                }
+                val body = response.body?.string()
+                    ?: return@withContext Result.failure(Exception("Empty channel response"))
+                val root = runCatching { JSONObject(body) }.getOrNull()
+                    ?: return@withContext Result.failure(Exception("Unreadable channel response"))
+                val tracks = parseChannelLockups(root, cleanId, channelName)
+                Result.success(ChannelPage(tracks, findChannelContinuation(root)))
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Channel browse failed: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * The current web surface returns `lockupViewModel` items for channel uploads. Older
+     * responses still use `videoRenderer`; both are accepted and deduplicated by exact id.
+     */
+    private fun parseChannelLockups(
+        root: JSONObject,
+        channelId: String,
+        channelName: String
+    ): List<Track> {
+        val found = LinkedHashMap<String, Track>()
+        fun walk(value: Any?) {
+            when (value) {
+                is JSONObject -> {
+                    value.optJSONObject("lockupViewModel")?.let { lockup ->
+                        parseLockup(lockup, channelId, channelName)?.let { track ->
+                            found.putIfAbsent(track.id, track)
+                        }
+                    }
+                    value.optJSONObject("videoRenderer")?.let { renderer ->
+                        parseVideoRenderer(renderer)?.let { track ->
+                            if (track.channelId == null || track.channelId == channelId) {
+                                found.putIfAbsent(
+                                    track.id,
+                                    track.copy(channelId = channelId, channel = channelName, artist = channelName)
+                                )
+                            }
+                        }
+                    }
+                    for (key in value.keys()) walk(value.opt(key))
+                }
+                is JSONArray -> for (i in 0 until value.length()) walk(value.opt(i))
+            }
+        }
+        walk(root)
+        return found.values.toList()
+    }
+
+    private fun parseLockup(
+        lockup: JSONObject,
+        channelId: String,
+        channelName: String
+    ): Track? {
+        if (lockup.optString("contentType") != "LOCKUP_CONTENT_TYPE_VIDEO") return null
+        val videoId = lockup.optString("contentId").takeIf { it.isNotBlank() } ?: return null
+        val metadata = lockup.optJSONObject("metadata")
+            ?.optJSONObject("lockupMetadataViewModel") ?: return null
+        val title = metadata.optJSONObject("title")?.optString("content")
+            ?.takeIf { it.isNotBlank() } ?: return null
+
+        var viewCount: Long? = null
+        var published: String? = null
+        val rows = metadata.optJSONObject("metadata")?.optJSONObject("contentMetadataViewModel")
+            ?.optJSONArray("metadataRows")
+        if (rows != null) {
+            for (i in 0 until rows.length()) {
+                val parts = rows.optJSONObject(i)?.optJSONArray("metadataParts") ?: continue
+                for (j in 0 until parts.length()) {
+                    val text = parts.optJSONObject(j)?.optJSONObject("text")
+                        ?.optString("content")?.trim().orEmpty()
+                    if (text.contains("view", ignoreCase = true)) {
+                        viewCount = parseCompactViewCount(text)
+                    } else if (text.isNotBlank() && published == null) {
+                        published = text
+                    }
+                }
+            }
+        }
+
+        val durationText = lockup.optJSONObject("contentImage")
+            ?.optJSONObject("thumbnailViewModel")
+            ?.optJSONArray("overlays")
+            ?.let { overlays ->
+                var badge: String? = null
+                var i = 0
+                while (i < overlays.length() && badge == null) {
+                    val badges = overlays.optJSONObject(i)
+                        ?.optJSONObject("thumbnailBottomOverlayViewModel")
+                        ?.optJSONArray("badges")
+                    if (badges != null) {
+                        for (j in 0 until badges.length()) {
+                            val text = badges.optJSONObject(j)
+                                ?.optJSONObject("thumbnailBadgeViewModel")
+                                ?.optString("text").orEmpty()
+                            if (Regex("^\\d+(:\\d{2}){1,2}$").matches(text)) {
+                                badge = text
+                                break
+                            }
+                        }
+                    }
+                    i++
+                }
+                badge
+            }
+
+        val thumbnails = lockup.optJSONObject("contentImage")
+            ?.optJSONObject("thumbnailViewModel")
+            ?.optJSONObject("image")
+            ?.optJSONArray("sources")
+        val chosen = ArtworkUrlResolver.chooseLargest(parseThumbnails(thumbnails))
+        val artworkUrl = ArtworkUrlResolver.bestUrl(videoId, chosen)
+
+        return Track(
+            id = videoId,
+            title = title.replace(Regex("\\s+"), " ").trim().take(220),
+            artist = channelName,
+            durationSeconds = parseDurationToSeconds(durationText.orEmpty()),
+            artworkUrl = artworkUrl,
+            channel = channelName,
+            channelId = channelId,
+            publishedText = published,
+            viewCount = viewCount
+        )
+    }
+
+    private fun findChannelContinuation(root: JSONObject): String? {
+        var token: String? = null
+        fun walk(value: Any?) {
+            if (token != null) return
+            when (value) {
+                is JSONObject -> {
+                    val command = value.optJSONObject("continuationCommand")
+                    if (command != null &&
+                        command.optString("request") == "CONTINUATION_REQUEST_TYPE_BROWSE"
+                    ) {
+                        token = command.optString("token").takeIf { it.isNotBlank() }
+                        if (token != null) return
+                    }
+                    for (key in value.keys()) walk(value.opt(key))
+                }
+                is JSONArray -> for (i in 0 until value.length()) walk(value.opt(i))
+            }
+        }
+        walk(root)
+        return token
+    }
+
     private fun parseVideoRenderer(videoRenderer: JSONObject): Track? {
         val videoId = videoRenderer.optString("videoId")
         if (videoId.isBlank()) return null
@@ -577,8 +796,12 @@ class InnerTubeApiClient {
 
         val ownerObj = videoRenderer.optJSONObject("ownerText")
             ?: videoRenderer.optJSONObject("shortBylineText")
-        val artist = ownerObj?.optJSONArray("runs")?.optJSONObject(0)?.optString("text")
-            ?: "YouTube Music"
+        val ownerRun = ownerObj?.optJSONArray("runs")?.optJSONObject(0)
+        val artist = ownerRun?.optString("text") ?: "YouTube Music"
+        val channelId = ownerRun?.optJSONObject("navigationEndpoint")
+            ?.optJSONObject("browseEndpoint")
+            ?.optString("browseId")
+            ?.takeIf { it.startsWith("UC") }
 
         val lengthText = videoRenderer.optJSONObject("lengthText")?.optString("simpleText") ?: ""
         val durationSeconds = parseDurationToSeconds(lengthText)
@@ -615,6 +838,7 @@ class InnerTubeApiClient {
             durationSeconds = durationSeconds,
             artworkUrl = artworkUrl,
             channel = artist,
+            channelId = channelId,
             description = description,
             categoryMetadata = "YouTube video",
             publishedText = publishedText,

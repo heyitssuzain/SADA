@@ -26,6 +26,7 @@ data class TrackEntity(
     val lastAccessedAt: Long = System.currentTimeMillis(),
     /** Discovery metadata used by the dynamic Islamic metadata filter. */
     val channel: String? = null,
+    val channelId: String? = null,
     val description: String? = null,
     val language: String? = null,
     val tags: String = "",
@@ -52,6 +53,7 @@ data class TrackEntity(
         artworkSourceUrl = artworkSourceUrl,
         artworkUpdatedAt = artworkUpdatedAt,
         channel = channel,
+        channelId = channelId,
         description = description,
         language = language,
         tags = tags.split(TAG_SEPARATOR).map { it.trim() }.filter { it.isNotBlank() },
@@ -81,6 +83,7 @@ data class TrackEntity(
             artworkSourceUrl = track.artworkSourceUrl,
             artworkUpdatedAt = track.artworkUpdatedAt,
             channel = track.channel,
+            channelId = track.channelId,
             description = track.description,
             language = track.language,
             tags = track.tags.joinToString(TAG_SEPARATOR),

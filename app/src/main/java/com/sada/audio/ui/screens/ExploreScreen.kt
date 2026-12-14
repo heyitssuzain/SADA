@@ -53,7 +53,8 @@ fun ExploreScreen(
     onCategory: (ContentCategory) -> Unit,
     onCreator: (String) -> Unit,
     onSearch: () -> Unit,
-    onOpenPolicy: () -> Unit
+    onOpenPolicy: () -> Unit,
+    onBack: (() -> Unit)? = null
 ) {
     val app = SadaApplication.from(LocalContext.current)
     val records by app.registryRepository.records.collectAsStateWithLifecycle(emptyList())
@@ -77,7 +78,8 @@ fun ExploreScreen(
                 SadaHeader(
                     title = "Explore",
                     eyebrow = "Live Islamic discovery",
-                    subtitle = "Categories, language lanes and registry overrides."
+                    subtitle = "Categories, language lanes and registry overrides.",
+                    onBack = onBack
                 )
                 Row(
                     Modifier

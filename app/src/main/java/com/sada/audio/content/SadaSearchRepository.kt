@@ -71,7 +71,9 @@ class SadaSearchRepository(
     private val gateway: IslamicContentGateway,
     private val registry: RegistryRepository,
     maxQueriesPerPage: Int = 3,
-    private val suggestionSource: suspend (String) -> List<String> = { emptyList() }
+    private val suggestionSource: suspend (String) -> List<String> = { emptyList() },
+    private val audioPreferences: IslamicAudioPreferencesRepository? = null,
+    private val catalog: ChannelCatalogRepository? = null
 ) {
 
     private val engine = DiscoveryEngine(discovery, maxQueriesPerPage)
@@ -142,27 +144,45 @@ class SadaSearchRepository(
         }
 
         val page = engine.discover(queries, cursor)
+
+        // Load trust before evaluating so verified-channel uploads are not re-classified as
+        // unknown simply because the app-scope catalog warm-up has not finished yet.
+        catalog?.load()
+        val verifiedIds = catalog?.verifiedChannelIds().orEmpty()
+        if (verifiedIds.isNotEmpty()) gateway.updateVerifiedChannels(verifiedIds)
         val evaluation = gateway.evaluate(page.tracks, categoryHint = selectedLane?.category ?: category)
 
-        val mergedApproved = (local + evaluation.approved)
-            .distinctBy { it.id }
+        val prefs = audioPreferences?.current()
+        fun gate(tracks: List<Track>): List<Track> = if (prefs == null) {
+            tracks.distinctBy { it.id }
+        } else {
+            AudioPreferenceFilter.rank(
+                AudioPreferenceFilter.allowAll(tracks, prefs, verifiedIds),
+                prefs,
+                verifiedIds
+            )
+        }
+
+        val filteredLocal = gate(local)
+        val mergedApproved = gate(local + evaluation.approved)
             .filter { category == null || gateway.categoryOf(it) == category }
 
         val candidates = evaluation.candidates.filter {
-            category == null || it.classification.category == category
+            (category == null || it.classification.category == category) &&
+                (prefs == null || !prefs.isBlocked(it.track.channelId))
         }
 
         val allFailed = page.tracks.isEmpty() && page.failedQueries.size >= queries.size
         return Result(
             query = clean,
             category = category ?: selectedLane?.category,
-            local = local,
+            local = filteredLocal,
             approved = mergedApproved,
             candidates = candidates,
             blockedCount = evaluation.blocked.size,
-            offlineOnly = allFailed && local.isNotEmpty(),
+            offlineOnly = allFailed && filteredLocal.isNotEmpty(),
             error = if (allFailed) {
-                if (local.isEmpty()) "Could not reach the provider. Check your connection and try again."
+                if (filteredLocal.isEmpty()) "Could not reach the provider. Check your connection and try again."
                 else null
             } else null,
             lane = selectedLane,

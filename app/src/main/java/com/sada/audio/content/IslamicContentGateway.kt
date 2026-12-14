@@ -17,6 +17,19 @@ class IslamicContentGateway(
     private val registry: VerifiedRegistryView
 ) {
 
+    /**
+     * Channel ids verified by exact id + official handle in the bundled directory. Trust is
+     * deliberately scoped to these ids: an upload from a verified channel may play without a
+     * keyword match, while an explicit registry rejection/suspension still wins. Unverified
+     * channels continue to go through the metadata classifier.
+     */
+    @Volatile
+    private var verifiedChannelIds: Set<String> = emptySet()
+
+    fun updateVerifiedChannels(channelIds: Set<String>) {
+        verifiedChannelIds = channelIds.toSet()
+    }
+
     sealed interface Authorization {
         data object Allowed : Authorization
         data class Denied(val reason: DenialReason, val message: String) : Authorization
@@ -75,6 +88,10 @@ class IslamicContentGateway(
                 DenialReason.OFFLINE_NOT_PERMITTED,
                 "Only a recording with an explicit offline grant can be saved."
             )
+        }
+
+        if (!track.channelId.isNullOrBlank() && track.channelId in verifiedChannelIds) {
+            return Authorization.Allowed
         }
 
         val assessment = ContentClassifier.assess(track)
@@ -172,6 +189,11 @@ class IslamicContentGateway(
                 } else {
                     blocked += track
                 }
+                continue
+            }
+
+            if (!track.channelId.isNullOrBlank() && track.channelId in verifiedChannelIds) {
+                approved += track.copy(categoryKey = track.categoryKey ?: categoryHint?.key)
                 continue
             }
 

@@ -51,11 +51,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sada.audio.SadaApplication
 import com.sada.audio.content.ContentCategory
 import com.sada.audio.content.DiscoveryLane
+import com.sada.audio.content.IslamicChannel
 import com.sada.audio.content.IslamicContentGateway
 import com.sada.audio.content.ReviewSubmission
 import com.sada.audio.content.SadaSearchRepository
 import com.sada.audio.ui.components.CandidateRow
 import com.sada.audio.ui.components.CategoryFilter
+import com.sada.audio.ui.components.ChannelArtwork
 import com.sada.audio.ui.components.EmptyState
 import com.sada.audio.ui.components.Hairline
 import com.sada.audio.ui.components.InlineNotice
@@ -78,6 +80,7 @@ fun SearchScreen(
     onOpenPlayer: () -> Unit,
     onExplore: () -> Unit,
     onCreator: (String) -> Unit,
+    onChannel: (String) -> Unit,
     onOpenPolicy: () -> Unit,
     onMessage: (String) -> Unit
 ) {
@@ -95,6 +98,8 @@ fun SearchScreen(
     var submittedCategoryKey by rememberSaveable { mutableStateOf<String?>(null) }
     var nonce by remember { mutableIntStateOf(0) }
     var outcome by remember { mutableStateOf<SadaSearchRepository.Result?>(null) }
+    var channelMatches by remember { mutableStateOf(emptyList<IslamicChannel>()) }
+    var categoryMatches by remember { mutableStateOf(emptyList<ContentCategory>()) }
     var loading by remember { mutableStateOf(false) }
     var loadingMore by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -121,18 +126,22 @@ fun SearchScreen(
     LaunchedEffect(submitted, submittedCategoryKey, laneKey, nonce) {
         if (submitted.isBlank() && submittedCategoryKey == null && laneKey == null) {
             outcome = null
+            channelMatches = emptyList()
+            categoryMatches = emptyList()
             error = null
             return@LaunchedEffect
         }
         loading = true
         error = null
-        val result = app.searchRepository.search(
+        val result = app.globalSearchRepository.search(
             query = submitted,
             category = ContentCategory.fromKey(submittedCategoryKey),
             lane = DiscoveryLane.fromKey(laneKey)
         )
-        outcome = result
-        error = result.error
+        outcome = result.recordings
+        channelMatches = result.channels
+        categoryMatches = result.categories
+        error = result.recordings?.error
         loading = false
     }
 
@@ -163,6 +172,8 @@ fun SearchScreen(
                     query = it
                     if (it.isBlank()) {
                         outcome = null
+                        channelMatches = emptyList()
+                        categoryMatches = emptyList()
                         submitted = ""
                         submittedCategoryKey = null
                     }
@@ -184,6 +195,8 @@ fun SearchScreen(
                             submitted = ""
                             submittedCategoryKey = null
                             outcome = null
+                            channelMatches = emptyList()
+                            categoryMatches = emptyList()
                             suggestions = emptyList()
                         }) {
                             Icon(SadaIcons.Close, contentDescription = "Clear", tint = Muted, modifier = Modifier.size(16.dp))
@@ -279,7 +292,7 @@ fun SearchScreen(
         }
 
         val current = outcome
-        if (current == null || (current.isEmpty && !loading)) {
+        if (current == null || (current.isEmpty && channelMatches.isEmpty() && !loading)) {
             if (current == null) {
                 item {
                     Spacer(Modifier.height(20.dp))
@@ -339,6 +352,70 @@ fun SearchScreen(
         }
 
         if (current != null) {
+            if (channelMatches.isNotEmpty()) {
+                item {
+                    Spacer(Modifier.height(12.dp))
+                    SectionHeader(
+                        title = "Verified channels",
+                        actionLabel = "All channels",
+                        onAction = onExplore
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
+                items(channelMatches, key = { "search_channel_${it.channelId}" }) { channel ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onChannel(channel.channelId) }
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ChannelArtwork(channel = channel, size = 44.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = channel.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Ivory,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = channel.categoryType.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Muted
+                            )
+                        }
+                        if (channel.verified) {
+                            Icon(
+                                SadaIcons.Verified,
+                                contentDescription = "Verified",
+                                tint = Olive,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (categoryMatches.isNotEmpty()) {
+                item {
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        categoryMatches.forEach { entry ->
+                            CategoryFilter(label = entry.label, selected = category == entry) {
+                                submit(submitted.ifBlank { query }, entry)
+                            }
+                        }
+                    }
+                }
+            }
+
             if (current.lane != null) {
                 item {
                     Text(

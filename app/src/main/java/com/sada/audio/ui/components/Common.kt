@@ -29,8 +29,11 @@ import androidx.compose.ui.unit.dp
 import com.sada.audio.ui.theme.Champagne
 import com.sada.audio.ui.theme.Hairline
 import com.sada.audio.ui.theme.Ivory
+import com.sada.audio.ui.theme.IvoryDim
 import com.sada.audio.ui.theme.Muted
 import com.sada.audio.ui.theme.Olive
+import com.sada.audio.ui.theme.Sunflower
+import com.sada.audio.ui.theme.Surface
 import com.sada.audio.ui.theme.SurfaceHigh
 
 @Composable
@@ -150,8 +153,8 @@ fun StatusTag(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVa
         style = MaterialTheme.typography.labelSmall,
         color = color,
         modifier = Modifier
-            .border(1.dp, Hairline, RoundedCornerShape(3.dp))
-            .padding(horizontal = 6.dp, vertical = 3.dp)
+            .border(1.dp, Hairline, RoundedCornerShape(50))
+            .padding(horizontal = 8.dp, vertical = 4.dp)
     )
 }
 
@@ -173,19 +176,15 @@ fun CategoryFilter(
     Text(
         text = label,
         style = MaterialTheme.typography.labelLarge,
-        color = if (selected) Ivory else Muted,
+        color = if (selected) Ivory else IvoryDim,
         modifier = Modifier
-            .background(
-                if (selected) SurfaceHigh else Color.Transparent,
-                RoundedCornerShape(4.dp)
-            )
-            .border(
-                1.dp,
-                if (selected) Olive.copy(alpha = 0.55f) else Hairline,
-                RoundedCornerShape(4.dp)
+            .claySurface(
+                shape = RoundedCornerShape(50),
+                background = if (selected) Sunflower else Surface,
+                elevation = if (selected) 3.dp else 5.dp
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 14.dp, vertical = 9.dp)
     )
 }
 
@@ -200,17 +199,13 @@ fun SadaButton(
 ) {
     Row(
         modifier = modifier
-            .background(
-                if (filled) Olive.copy(alpha = if (enabled) 1f else 0.4f) else Color.Transparent,
-                RoundedCornerShape(5.dp)
-            )
-            .border(
-                1.dp,
-                if (filled) Color.Transparent else Hairline,
-                RoundedCornerShape(5.dp)
+            .claySurface(
+                shape = RoundedCornerShape(50),
+                background = if (filled) Sunflower.copy(alpha = if (enabled) 1f else 0.45f) else Surface,
+                elevation = if (filled) 6.dp else 4.dp
             )
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 11.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -218,7 +213,7 @@ fun SadaButton(
             Icon(
                 icon,
                 contentDescription = null,
-                tint = if (filled) com.sada.audio.ui.theme.Ink else Ivory,
+                tint = if (filled) Ivory else Olive,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(Modifier.width(8.dp))
@@ -226,7 +221,7 @@ fun SadaButton(
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
-            color = if (filled) com.sada.audio.ui.theme.Ink else Ivory
+            color = if (filled) Ivory else Olive
         )
     }
 }

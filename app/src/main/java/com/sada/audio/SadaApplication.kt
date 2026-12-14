@@ -4,9 +4,14 @@ import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.sada.audio.content.CachingDiscoverySource
+import com.sada.audio.content.ChannelCatalogRepository
+import com.sada.audio.content.ChannelContentRepository
+import com.sada.audio.content.FeaturedArtistRepository
+import com.sada.audio.content.GlobalSearchRepository
 import com.sada.audio.content.HomeDiscoveryRepository
 import com.sada.audio.content.HttpSignedManifestFetcher
 import com.sada.audio.content.InnerTubeDiscoverySource
+import com.sada.audio.content.IslamicAudioPreferencesRepository
 import com.sada.audio.content.IslamicContentGateway
 import com.sada.audio.content.RegistryRepository
 import com.sada.audio.content.RegistryUpdater
@@ -51,6 +56,21 @@ class SadaApplication : Application(), ImageLoaderFactory {
     lateinit var searchRepository: SadaSearchRepository
         private set
 
+    lateinit var channelCatalogRepository: ChannelCatalogRepository
+        private set
+
+    lateinit var audioPreferencesRepository: IslamicAudioPreferencesRepository
+        private set
+
+    lateinit var channelContentRepository: ChannelContentRepository
+        private set
+
+    lateinit var featuredArtistRepository: FeaturedArtistRepository
+        private set
+
+    lateinit var globalSearchRepository: GlobalSearchRepository
+        private set
+
     lateinit var homeDiscoveryRepository: HomeDiscoveryRepository
         private set
 
@@ -76,18 +96,42 @@ class SadaApplication : Application(), ImageLoaderFactory {
         artworkRepository = ArtworkRepository(this, database.trackDao())
         registryRepository = RegistryRepository(this, database.registryDao())
         gateway = IslamicContentGateway(registryRepository)
+        channelCatalogRepository = ChannelCatalogRepository(this, preferences)
+        audioPreferencesRepository = IslamicAudioPreferencesRepository(
+            preferences = preferences,
+            catalog = channelCatalogRepository
+        )
         val innerTube = InnerTubeApiClient()
         val discoverySource = CachingDiscoverySource(InnerTubeDiscoverySource(innerTube))
         searchRepository = SadaSearchRepository(
             discovery = discoverySource,
             gateway = gateway,
             registry = registryRepository,
-            suggestionSource = innerTube::getSuggestions
+            suggestionSource = innerTube::getSuggestions,
+            audioPreferences = audioPreferencesRepository,
+            catalog = channelCatalogRepository
         )
         homeDiscoveryRepository = HomeDiscoveryRepository(
             discovery = discoverySource,
             gateway = gateway,
-            preferences = preferences
+            preferences = preferences,
+            audioPreferences = audioPreferencesRepository,
+            catalog = channelCatalogRepository
+        )
+        channelContentRepository = ChannelContentRepository(
+            client = innerTube,
+            gateway = gateway,
+            catalog = channelCatalogRepository,
+            audioPreferences = audioPreferencesRepository
+        )
+        featuredArtistRepository = FeaturedArtistRepository(
+            catalog = channelCatalogRepository,
+            channelContent = channelContentRepository
+        )
+        globalSearchRepository = GlobalSearchRepository(
+            searchRepository = searchRepository,
+            catalog = channelCatalogRepository,
+            audioPreferences = audioPreferencesRepository
         )
         registryUpdater = RegistryUpdater(
             repository = registryRepository,
@@ -114,6 +158,10 @@ class SadaApplication : Application(), ImageLoaderFactory {
             gateway = gateway
         )
 
+        appScope.launch {
+            channelCatalogRepository.load()
+            gateway.updateVerifiedChannels(channelCatalogRepository.verifiedChannelIds())
+        }
         appScope.launch {
             registryRepository.ensureSeeded()
             artworkRepository.restoreDownloadedArtwork()

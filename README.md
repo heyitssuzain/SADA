@@ -8,7 +8,7 @@ SADA is a local-first Android discovery app for Islamic audio: naat, nasheed, ma
 
 There is no account, no cloud library, no advertising SDK and no analytics.
 
-[Android APK workflow](https://github.com/heyitssuzain/SADA/actions/workflows/android-apk.yml) · [Releases](https://github.com/heyitssuzain/SADA/releases) · [Verification policy](docs/VERIFICATION.md) · [Catalog](docs/CATALOG.md) · [Privacy](docs/PRIVACY.md) · [Build](docs/BUILDING.md)
+[Android APK workflow](https://github.com/heyitssuzain/SADA/actions/workflows/android-apk.yml) · [Releases](https://github.com/heyitssuzain/SADA/releases) · [Verification policy](docs/VERIFICATION.md) · [Catalog](docs/CATALOG.md) · [Verified channels](docs/CHANNELS.md) · [Privacy](docs/PRIVACY.md) · [Build](docs/BUILDING.md)
 
 ---
 
@@ -24,16 +24,18 @@ SADA never silently substitutes another video to keep playback alive, and it has
 
 ## What is in the app
 
-- **Home** — an immersive, auto-rotating discovery hero plus Naat, Nasheed, Arabic Nasheed, Manqabat, Bayan/Taqreer, Quran, Hamd/Durood and Recently Discovered rails, followed by Continue Listening and Recently Played.
-- **Explore** — eight categories, twelve language-aware discovery lanes, registry picks, Arabic/Urdu sections and popular creators.
-- **Search** — multi-query discovery (Arabic, Urdu, Hindi, English and Roman Urdu), pagination, provider suggestions, playable ALLOW results and a distinct *Needs review* section that cannot be played.
+- **Home** — a short listening desk: the featured artist (Hafiz Tahir Qadri), followed channels, scholar directory shortcuts, live Naat/Nasheed/Speech/Quran shelves, and Recently Played.
+- **Channels** — a searchable directory of 121 verified official channels with reciter, organisation, scholar, Qur'an, international and Dawat-e-Islami filters, follow/unfollow and channel pages with recent and genuinely popular uploads.
+- **Explore** — the original overview is still one tap from the Channels header: eight categories, twelve language-aware discovery lanes, registry picks, Arabic/Urdu sections and popular creators.
+- **Search** — global discovery across recordings, reciters, scholars, verified channels and categories, with pagination, provider suggestions, playable ALLOW results and a distinct *Needs review* section that cannot be played.
+- **My Islamic Audio Preferences** — twelve category toggles, followed reciters/scholars/channels, mute/block, and discovery filters applied consistently on-device.
 - **Review queue** — REVIEW metadata can be stored locally and exported as JSON for the catalog maintenance workflow.
-- **Library** — favourites, playlists, downloads, listening history.
-- **Settings** — playback, reduced motion, privacy, content-filter information and data controls.
-- **Mini player + Now Playing** — edge-to-edge full-bleed player, large artwork, queue, seek, shuffle, repeat, play next, 0.5×–2× speed, sleep timer, favourites and playlists.
+- **Library** — favourites, playlists, downloads with eligibility and storage usage, listening history.
+- **Settings** — playback, reduced motion, audio preferences, privacy, content-filter information and data controls.
+- **Mini player + Now Playing** — edge-to-edge player, prominent artwork, queue, seek, shuffle, repeat, play next, 0.5×–2× speed, sleep timer, favourites and playlists.
 - **Editorial screens** — content-filter policy, privacy statement, sources and licensing, about.
 - Arabic and Urdu metadata is rendered with the platform's shaping and RTL direction rather than transliterated away.
-- Reduced Motion is honoured from both the app preference and the system animation setting, including hero auto-rotation.
+- Reduced Motion is honoured from both the app preference and the system animation setting, including transitions and any automatic movement.
 
 ---
 

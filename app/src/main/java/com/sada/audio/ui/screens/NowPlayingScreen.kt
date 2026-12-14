@@ -66,6 +66,7 @@ import com.sada.audio.ui.theme.Ivory
 import com.sada.audio.ui.theme.IvoryDim
 import com.sada.audio.ui.theme.Muted
 import com.sada.audio.ui.theme.Olive
+import com.sada.audio.ui.theme.Sunflower
 import com.sada.audio.ui.theme.SurfaceHigh
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -200,7 +201,7 @@ fun NowPlayingScreen(
                 .fillMaxWidth(0.86f)
                 .widthIn(max = 380.dp)
                 .aspectRatio(1f),
-            corner = 12.dp
+            corner = 28.dp
         )
 
         Spacer(Modifier.height(22.dp))
@@ -366,14 +367,14 @@ fun NowPlayingScreen(
                 modifier = Modifier
                     .size(68.dp)
                     .clip(CircleShape)
-                    .background(Olive)
+                    .background(Sunflower)
                     .clickable { app.playerManager.togglePlayPause() },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     if (isPlaying) SadaIcons.Pause else SadaIcons.Play,
                     contentDescription = if (isPlaying) "Pause" else "Play",
-                    tint = Ink,
+                    tint = Ivory,
                     modifier = Modifier.size(30.dp)
                 )
             }

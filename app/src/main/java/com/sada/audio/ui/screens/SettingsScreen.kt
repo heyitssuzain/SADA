@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sada.audio.BuildConfig
 import com.sada.audio.SadaApplication
 import com.sada.audio.content.ReviewSubmissionCodec
+import com.sada.audio.content.IslamicAudioPreferences
 import com.sada.audio.content.VerificationStatus
 import com.sada.audio.ui.components.Hairline
 import com.sada.audio.ui.components.InlineNotice
@@ -58,6 +59,7 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     onOpenPlayer: () -> Unit,
     onOpenLibrary: () -> Unit,
+    onOpenPreferences: () -> Unit,
     onOpenPolicy: () -> Unit,
     onOpenPrivacy: () -> Unit,
     onOpenSources: () -> Unit,
@@ -72,6 +74,8 @@ fun SettingsScreen(
     val downloads by app.downloadManager.downloadsFlow.collectAsStateWithLifecycle(emptyList())
     val records by app.registryRepository.records.collectAsStateWithLifecycle(emptyList())
     val reviewSubmissions by app.preferences.reviewSubmissions.collectAsStateWithLifecycle(emptyList())
+    val audioPreferences by app.audioPreferencesRepository.flow
+        .collectAsStateWithLifecycle(IslamicAudioPreferences())
     val seedError by app.registryRepository.lastSeedError.collectAsStateWithLifecycle(null)
     val scope = rememberCoroutineScope()
 
@@ -95,6 +99,22 @@ fun SettingsScreen(
         }
 
         item {
+            SectionHeader(title = "Listening")
+            Spacer(Modifier.height(4.dp))
+        }
+        item {
+            SettingAction(
+                title = "My Islamic Audio Preferences",
+                subtitle = "Categories, reciters, scholars, verified channels and discovery rules.",
+                value = "${audioPreferences.followedChannels.size} followed",
+                onClick = onOpenPreferences
+            )
+        }
+
+        item {
+            Spacer(Modifier.height(10.dp))
+            Hairline(Modifier.padding(horizontal = 20.dp), color = HairlineColor)
+            Spacer(Modifier.height(22.dp))
             SectionHeader(title = "Playback")
             Spacer(Modifier.height(4.dp))
         }

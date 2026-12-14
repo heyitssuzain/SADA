@@ -92,7 +92,7 @@ fun ArtworkFallback(
             fontFamily = if (category == ContentCategory.QURAN) SadaArabic else SadaSerif,
             fontWeight = FontWeight.Normal,
             fontSize = glyphSize.sp,
-            color = Color(0xFFD8D3C2).copy(alpha = 0.72f),
+            color = Olive.copy(alpha = 0.55f),
             textAlign = TextAlign.Center
         )
     }

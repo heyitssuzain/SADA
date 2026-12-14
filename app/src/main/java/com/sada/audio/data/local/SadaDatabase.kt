@@ -37,7 +37,7 @@ import com.sada.audio.data.local.entities.TrackEntity
         DownloadEntity::class,
         VerifiedRecordingEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class SadaDatabase : RoomDatabase() {
@@ -71,6 +71,13 @@ abstract class SadaDatabase : RoomDatabase() {
             }
         }
 
+        /** Stable channel identity for follows, preference filtering and channel profiles. */
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tracks ADD COLUMN channelId TEXT")
+            }
+        }
+
         fun getInstance(context: Context): SadaDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -78,7 +85,7 @@ abstract class SadaDatabase : RoomDatabase() {
                     SadaDatabase::class.java,
                     "sada_music.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }
