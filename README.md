@@ -6,7 +6,7 @@ SADA is a local-first Android listening app for reviewed Islamic audio: naat, na
 
 There is no account, no cloud library, no advertising SDK and no analytics.
 
-[Android APK workflow](https://github.com/heyitssuzain/SADA/actions/workflows/android-apk.yml) · [Verification policy](docs/VERIFICATION.md) · [Catalog](docs/CATALOG.md) · [Privacy](docs/PRIVACY.md) · [Build](docs/BUILDING.md)
+[Android APK workflow](https://github.com/heyitssuzain/SADA/actions/workflows/android-apk.yml) · [Releases](https://github.com/heyitssuzain/SADA/releases) · [Verification policy](docs/VERIFICATION.md) · [Catalog](docs/CATALOG.md) · [Privacy](docs/PRIVACY.md) · [Build](docs/BUILDING.md)
 
 ---
 
@@ -117,7 +117,7 @@ The authoritative build runs in GitHub Actions:
 
 Latest verified green run: commit [`a44c2e1`](https://github.com/heyitssuzain/SADA/commit/a44c2e1) on 14 December 2026 completed JVM unit tests and `assembleDebug`/`assembleRelease`; both APK artifacts were produced. The downloaded release APK was checked with `apksigner` and carries the demo SADA signing certificate.
 
-The release APK is signed with the repository's **demo upload key** (`keystore/sada-upload.jks`, public password). It is installable and updatable for testing, but a production release must replace it and inject secrets through `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`.
+The release APK is signed with the repository's **demo release key** (`keystore/sada-release.jks`; credentials are in the committed `keystore.properties`). It is installable and updatable for testing, but a production release must replace it and inject secrets through `KEYSTORE_FILE`, `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`.
 
 ---
 
@@ -170,7 +170,7 @@ SADA/
 │   └── ui/               # theme, components, screens, navigation
 ├── app/src/test/         # JVM acceptance tests
 ├── docs/
-└── keystore/             # demo upload key (public password)
+└── keystore/             # demo release key and its properties
 ```
 
 ---

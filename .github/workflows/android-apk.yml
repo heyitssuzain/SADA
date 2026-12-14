@@ -3,6 +3,7 @@ name: SADA Android APK
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -62,6 +63,15 @@ jobs:
           set -o pipefail
           gradle --no-daemon --stacktrace --console=plain assembleDebug assembleRelease 2>&1 | tee -a gradle-build.log
 
+      - name: Verify signed release APK
+        run: |
+          set -euo pipefail
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort | tail -n 1)
+          APK=$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)
+          test -n "$APK"
+          "$APKSIGNER" verify --print-certs "$APK"
+          echo "Verified $APK with $APKSIGNER" | tee -a gradle-build.log
+
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
@@ -93,3 +103,40 @@ jobs:
           name: sada-test-report
           path: app/build/reports/tests/**
           if-no-files-found: ignore
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Download signed release APK
+        uses: actions/download-artifact@v4
+        with:
+          name: sada-release-apk
+          path: dist
+
+      - name: Prepare release assets
+        run: |
+          set -euo pipefail
+          APK=$(find dist -name '*.apk' | head -n 1)
+          test -n "$APK"
+          cp "$APK" "SADA-${GITHUB_REF_NAME}-release.apk"
+          sha256sum "SADA-${GITHUB_REF_NAME}-release.apk" | tee "SADA-${GITHUB_REF_NAME}-release.apk.sha256"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "SADA-${GITHUB_REF_NAME}-release.apk" \
+            "SADA-${GITHUB_REF_NAME}-release.apk.sha256" \
+            --title "SADA ${GITHUB_REF_NAME}" \
+            --notes-file docs/RELEASE_NOTES.md \
+            --verify-tag

@@ -38,33 +38,54 @@ The tests are plain JVM tests and do not need an emulator.
 
 ## CI
 
-`.github/workflows/android-apk.yml` runs on push, pull request and manual dispatch:
+`.github/workflows/android-apk.yml` runs on push to `main`, pull requests, version tags and
+manual dispatch:
 
 1. Checkout, JDK 17.
 2. Use the runner's preinstalled Android SDK and write `local.properties`.
 3. Set up Gradle 8.11.1.
 4. `testDebugUnitTest`.
 5. `assembleDebug` and `assembleRelease`.
-6. Upload both APKs (and the test report on failure).
+6. Verify the release APK signature with `apksigner`.
+7. Upload both APKs (and the test report on failure).
 
-Download artifacts from the workflow run. GitHub requires a signed-in account to download artifacts from a public repository.
+Pushing a `v*` tag also triggers the `Publish GitHub Release` job, which publishes the
+verified release APK and its SHA-256 checksum. Download artifacts from any workflow run;
+GitHub requires a signed-in account to download plain artifacts from a public repository,
+but release assets are public.
 
 ## Signing
 
-The repository includes a **demo** keystore:
+The repository includes a **demo** release keystore:
 
-- file: `keystore/sada-upload.jks`
+- file: `keystore/sada-release.jks`
 - alias: `sada`
-- store/key password: `sada-audio`
+- credentials: `keystore.properties` (committed; this is a public demo key)
 
-That key is public on purpose so CI and forks can produce installable APKs. It is **not** suitable for store distribution.
+The key is a 4096-bit RSA key with a 10,000-day validity. It is public on purpose so CI and
+forks can produce installable APKs. It is **not** suitable for store distribution.
+
+`app/build.gradle.kts` accepts `KEYSTORE_FILE`, `STORE_PASSWORD`, `KEY_ALIAS` and
+`KEY_PASSWORD` from the environment before falling back to `keystore.properties`.
 
 For a real release:
 
 1. Generate a private keystore outside the repository.
-2. Provide `STORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` as CI secrets.
-3. Replace the `storeFile` path, or mount the keystore as a base64 secret and decode it in the workflow.
+2. Provide `KEYSTORE_FILE`, `STORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` as CI secrets.
+3. Mount the keystore as a base64 secret and decode it in the workflow.
 4. Never commit a production key or its password.
+
+## Releases
+
+Pushing a tag that starts with `v` (for example `v1.0.0`) runs the full build and then a
+`Publish GitHub Release` job. That job verifies the release APK with `apksigner`, renames it
+to `SADA-<tag>-release.apk`, writes a SHA-256 file, and publishes both as GitHub Release
+assets using the workflow's `GITHUB_TOKEN`. No personal token is required.
+
+```bash
+git tag -a v1.0.0 -m "SADA v1.0.0"
+git push origin v1.0.0
+```
 
 ## Registry updates
 

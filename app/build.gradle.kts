@@ -10,9 +10,10 @@ plugins {
 
 /**
  * Signing is read from the environment so CI can inject a production key. When no key is
- * configured, release builds fall back to the SADA upload keystore in `keystore/` (a demo
- * key whose password is public). That keeps every build installable and updatable, while
- * making it explicit that a real release key must be supplied for distribution.
+ * configured, release builds fall back to the SADA release keystore described by
+ * `keystore.properties` (a demo key committed to this repository). That keeps every build
+ * installable and updatable, while making it explicit that a real release key must be
+ * supplied for store distribution.
  */
 val keystoreProperties = Properties().apply {
     val file = rootProject.file("keystore.properties")
@@ -43,10 +44,12 @@ android {
 
     signingConfigs {
         create("sada") {
-            storeFile = rootProject.file("keystore/sada-upload.jks")
-            storePassword = signingValue("STORE_PASSWORD", "storePassword", "sada-audio")
+            storeFile = rootProject.file(
+                signingValue("KEYSTORE_FILE", "storeFile", "keystore/sada-release.jks")
+            )
+            storePassword = signingValue("STORE_PASSWORD", "storePassword")
             keyAlias = signingValue("KEY_ALIAS", "keyAlias", "sada")
-            keyPassword = signingValue("KEY_PASSWORD", "keyPassword", "sada-audio")
+            keyPassword = signingValue("KEY_PASSWORD", "keyPassword")
         }
     }
 
