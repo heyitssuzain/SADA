@@ -115,7 +115,9 @@ The authoritative build runs in GitHub Actions:
 2. Choose the latest successful run on `main`.
 3. Download the `sada-debug-apk` or `sada-release-apk` artifact and install it on Android 8.0+ (API 26).
 
-Latest verified green run: commit [`a44c2e1`](https://github.com/heyitssuzain/SADA/commit/a44c2e1) on 14 December 2026 completed JVM unit tests and `assembleDebug`/`assembleRelease`; both APK artifacts were produced. The downloaded release APK was checked with `apksigner` and carries the demo SADA signing certificate.
+Latest verified build on `main`: commit [`a4983d2`](https://github.com/heyitssuzain/SADA/commit/a4983d2) completed JVM unit tests, `assembleDebug`/`assembleRelease` and the `apksigner` release check. The tag build [`49236567012`](https://github.com/heyitssuzain/SADA/actions/runs/49236567012) repeated all checks and published the release.
+
+The first public release is [SADA v1.0.0](https://github.com/heyitssuzain/SADA/releases/tag/v1.0.0), with a signed APK and matching SHA-256 checksum. Pushing a `v*` tag now builds, verifies and publishes a GitHub Release automatically.
 
 The release APK is signed with the repository's **demo release key** (`keystore/sada-release.jks`; credentials are in the committed `keystore.properties`). It is installable and updatable for testing, but a production release must replace it and inject secrets through `KEYSTORE_FILE`, `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`.
 
