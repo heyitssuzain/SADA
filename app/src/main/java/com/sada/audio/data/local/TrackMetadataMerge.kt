@@ -32,7 +32,19 @@ internal object TrackMetadataMerge {
                 ?.takeIf { it.isNotBlank() }
                 ?: existing.artworkSourceUrl,
             artworkUpdatedAt = maxOf(incoming.artworkUpdatedAt, existing.artworkUpdatedAt),
-            lastAccessedAt = existing.lastAccessedAt
+            lastAccessedAt = existing.lastAccessedAt,
+            // Discovery metadata only replaces an existing value when the new result
+            // actually carried metadata. This keeps dynamic ALLOW authorisation stable
+            // through history/favourite writes that use a leaner Track copy.
+            channel = incoming.channel?.takeIf { it.isNotBlank() } ?: existing.channel,
+            description = incoming.description?.takeIf { it.isNotBlank() } ?: existing.description,
+            language = incoming.language?.takeIf { it.isNotBlank() } ?: existing.language,
+            tags = incoming.tags.ifBlank { existing.tags },
+            categoryMetadata = incoming.categoryMetadata?.takeIf { it.isNotBlank() }
+                ?: existing.categoryMetadata,
+            categoryKey = incoming.categoryKey?.takeIf { it.isNotBlank() } ?: existing.categoryKey,
+            publishedText = incoming.publishedText?.takeIf { it.isNotBlank() } ?: existing.publishedText,
+            viewCount = incoming.viewCount ?: existing.viewCount
         )
     }
 }

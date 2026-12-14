@@ -1,115 +1,93 @@
-# Verification policy
+# Content filter policy
 
-SADA separates **discovery** from **approval**. Discovery can suggest a recording; only the registry can approve it.
+SADA uses a **metadata-based three-way filter** for dynamically discovered YouTube audio, with
+an optional signed registry override. It no longer requires a human review of every recording.
 
-## Statuses
+## Decisions
 
-| Status | Playback | Download | Shown in search |
-| --- | --- | --- | --- |
-| `PENDING` | No | No | Blocked (under review) |
-| `APPROVED` | Yes | Only with `offlinePermission: GRANTED` | Yes |
-| `REJECTED` | No | No | Blocked |
-| `SUSPENDED` | No | No | Blocked |
+| Decision | Playback | Queue | Download | Where it appears |
+| --- | --- | --- | --- | --- |
+| `ALLOW` | Yes | Yes | No, unless a registry offline grant exists | Home hero/rails, Search playable results, categories |
+| `REVIEW` | No | No | No | Search "Needs review" section and local review queue only |
+| `BLOCK` | No | No | No | Not shown as playable; counted as withheld |
 
-A status change is evaluated on the next authorization check. There is no in-memory "approved forever" flag that survives a change.
+## Evidence
 
-## What counts as identity
+The classifier inspects:
 
-A recording is identified by **provider + recording id**. In the bundled catalog the provider is `YOUTUBE` and the id is the exact video id, for example `KN4kvIhbLmQ`.
+- title, description;
+- tags when the provider exposes them;
+- provider category metadata;
+- creator/channel identity;
+- the discovery category hint;
+- the exact provider video id (identity, never permission).
 
-These are *not* identity:
+Text is normalized with Unicode NFKC, case folding, Arabic diacritic removal, Arabic letter
+variants, whitespace collapse, and word-boundary matching for Latin terms. Terms cover English,
+Arabic, Urdu, Hindi and Roman Urdu variants for Naat, Nasheed, Manqabat, Hamd, Quran/Tilawat,
+Durood/Salam, Bayan/Taqreer, lectures, Tafseer, Dua, Dhikr/Zikr and podcasts.
 
-- a title or a phrase in a title;
-- a channel name or uploader;
-- a thumbnail;
-- a duration that happens to match;
-- an AI/keyword classification;
-- a playlist or category membership.
+## Decision rules
 
-A search result that shares a title with an approved recording is a different identity. It cannot inherit approval.
+`ALLOW` requires a **strong title-level** Islamic category phrase and no conflict:
 
-## Review record
+- Naat / Nasheed / Manqabat / Hamd / Quran / Tilawat / Durood / Bayan / Taqreer / Dua / Zikr.
+- An unfamiliar Arabic nasheed is allowed if its title contains the Arabic category phrase.
+- Generic audio words such as music, song, audio, mp3 or video do not cause rejection.
 
-An approved entry must carry:
+`REVIEW` covers:
 
-- `recordingId`, `provider`, `title`, `creator`, `category`, `language`;
-- `status: APPROVED`;
-- `reviewNote` of at least 8 characters describing the review;
-- `reviewedAt` as a parseable date or ISO instant;
-- `offlinePermission` (`GRANTED` or `NOT_PERMITTED`);
-- `policyVersion` and a catalog version.
+- weak title signals (for example only a name such as "Mustafa");
+- description-only, tag-only or channel-only Islamic evidence;
+- a strong title with an edit marker such as remix or slowed;
+- conflicting metadata.
 
-Validation **fails closed**:
+`BLOCK` covers clearly unrelated material: Bollywood/film/pop/romantic songs, anime OSTs,
+mainstream releases, DJ remixes, sports, comedy, gaming and similar. A description mention of
+Quran or Naat cannot rescue a blocked title.
 
-- an `APPROVED` entry with a missing/short note or missing date is demoted to `PENDING`;
-- an unknown category, provider, status or offline value is rejected;
-- a malformed recording id is rejected;
-- duplicate ids inside one manifest are rejected;
-- a blank title or creator is rejected;
-- incoming entries only replace older reviews.
+A channel is never sufficient on its own. An Islamic channel publishing a neutral title is
+`REVIEW`, not `ALLOW`.
 
-The parser returns a rejected count so a bad catalog is visible rather than silently half-imported.
+## Registry overrides
 
-## Advisory classification
+The Room registry and signed manifests remain as an override layer:
 
-`ContentClassifier` looks for devotional language and known creators to decide whether an *unregistered* search result is worth showing a human as a candidate. Entertainment markers (remix, slowed, reverb, bass boosted, and similar) lower confidence.
+- `APPROVED` entries are playable and may carry an offline grant;
+- `SUSPENDED` and `REJECTED` override a metadata `ALLOW`;
+- `PENDING` is not playable;
+- signed updates still require RSA/SHA-256 over exact bytes and reject stale catalog versions.
 
-It cannot approve, queue, play or download anything. Candidates are rendered separately and carry a lock/notice; tapping them explains that review is required.
+Downloads remain registry-only. Dynamic `ALLOW` discoveries are streaming-only.
 
-When no approved recording exists, SADA shows an empty state. It does not fabricate an approved result and does not promote a candidate to fill the screen.
+## Where enforcement happens
 
-## Where the gate is enforced
+`IslamicContentGateway.authorizePlayback` and `evaluate` are called from:
 
-`IslamicContentGateway.authorizePlayback` and `authorizeDownload` are called from:
-
-- `MusicPlayerManager.playTrack` (direct play and playlist play);
-- `MusicPlayerManager.resolveAndStartPlayback` (stream resolution);
-- `MusicPlayerManager.recoverWithFallback` (retry/fallback re-resolution);
+- `MusicPlayerManager.playTrack`;
+- `MusicPlayerManager.resolveAndStartPlayback`;
+- `MusicPlayerManager.recoverWithFallback`;
 - `MusicPlayerManager.playNext(track)` and `addToQueue(track)`;
-- `DownloadManager.downloadTrack`, which also covers retry and resume paths.
+- search, category discovery and the Home feed;
+- `DownloadManager.downloadTrack`.
 
-Re-resolution keeps the **same recording identity**. If the provider cannot resolve that identity, playback fails with an error; SADA does not swap in a different video.
+Re-resolution uses the same exact provider video id. If it cannot be resolved, playback fails
+with an error; SADA never substitutes a different recording.
 
-## Canonical metadata
+## Persistence
 
-For approved results, display metadata comes from the registry, not from the search result. This prevents a reupload title from masquerading as the reviewed recording. Search results are only used to discover the id.
+Discovery metadata is stored in Room with the track row. This lets a metadata-ALLOWed track be
+re-authorised after process death without treating missing metadata as approval. The Home feed
+cache stores metadata and artwork URLs only, never audio.
 
-## Signed updates
+## Threat model
 
-The registry can be updated by a manifest that is verified with RSA/SHA-256 (`SHA256withRSA`) over the exact bytes before parsing. Unsigned, malformed or tampered manifests are rejected.
+This is a best-effort client-side filter. It is **not** a fatwa, a scholarly endorsement, a
+rights clearance or tamper-proof DRM. A modified APK can bypass it. It does reduce accidental
+plays of unrelated mainstream music, and explicit registry suspension still wins.
 
-This build deliberately ships:
+## Review submissions
 
-- `BuildConfig.REGISTRY_PUBLIC_KEY = ""` (no trust anchor);
-- `BuildConfig.REGISTRY_MANIFEST_URL = ""` (no updater).
-
-So the bundled asset is authoritative and the app never phones home for content policy. A future release can wire a signed update channel without changing the gate.
-
-## Threat model — and what this is not
-
-**It protects against:**
-
-- accidentally playing a keyword-matched or mislabeled result;
-- a reupload inheriting approval from a title;
-- a suspended/rejected recording continuing to play from a stale queue;
-- downloading content that was never granted offline permission;
-- silently substituting a different stream when resolution fails.
-
-**It does not protect against:**
-
-- a modified APK that removes the checks;
-- a rooted device or runtime hooking;
-- someone with the signing key publishing a malicious registry update;
-- provider-side changes or rights disputes;
-- a reviewer making a bad editorial judgment.
-
-The checks are client-side. They are a product and editorial control, **not tamper-proof DRM**.
-
-## Reviewing a submission
-
-1. Open the exact provider URL and confirm the id.
-2. Confirm the title, reciter/creator, channel and category.
-3. Decide whether this recording belongs in the collection.
-4. Decide offline permission separately. If the provider's terms do not clearly allow a copy, keep `NOT_PERMITTED`.
-5. Write a specific review note and date.
-6. Import through the validated path; do not hand-edit Room rows.
+A `REVIEW` result can be queued locally from Search and exported as JSON from Settings. It does
+not change registry status or become playable. A maintainer can use the exact provider id and
+metadata in the catalog-update workflow in `docs/CATALOG_UPDATES.md`.

@@ -37,15 +37,19 @@ class CachingDiscoverySource(
     ): Result<InnerTubeSearchPage> {
         val key = "${languageCode.lowercase()}|${continuation.orEmpty()}|${query.trim().lowercase()}"
         val now = clock()
-        cache.entries.removeAll { now - it.value.storedAt > ttlMs }
-        cache[key]?.let { return Result.success(it.page) }
+        synchronized(cache) {
+            cache.entries.removeAll { now - it.value.storedAt > ttlMs }
+            cache[key]?.let { return Result.success(it.page) }
+        }
 
         val result = delegate.page(query, continuation, languageCode)
         result.getOrNull()?.let { page ->
-            if (cache.size >= MAX_ENTRIES) {
-                cache.keys.firstOrNull()?.let(cache::remove)
+            synchronized(cache) {
+                if (cache.size >= MAX_ENTRIES) {
+                    cache.keys.firstOrNull()?.let(cache::remove)
+                }
+                cache[key] = Entry(page, now)
             }
-            cache[key] = Entry(page, now)
         }
         return result
     }
@@ -142,7 +146,7 @@ class SadaSearchRepository(
 
         val mergedApproved = (local + evaluation.approved)
             .distinctBy { it.id }
-            .filter { category == null || gateway.categoryOf(it.id) == category }
+            .filter { category == null || gateway.categoryOf(it) == category }
 
         val candidates = evaluation.candidates.filter {
             category == null || it.classification.category == category

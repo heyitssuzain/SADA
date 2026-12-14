@@ -23,7 +23,16 @@ data class TrackEntity(
     val artworkHeight: Int = 0,
     val artworkSourceUrl: String? = null,
     val artworkUpdatedAt: Long = 0L,
-    val lastAccessedAt: Long = System.currentTimeMillis()
+    val lastAccessedAt: Long = System.currentTimeMillis(),
+    /** Discovery metadata used by the dynamic Islamic metadata filter. */
+    val channel: String? = null,
+    val description: String? = null,
+    val language: String? = null,
+    val tags: String = "",
+    val categoryMetadata: String? = null,
+    val categoryKey: String? = null,
+    val publishedText: String? = null,
+    val viewCount: Long? = null
 ) {
     fun toDomain(isFavorite: Boolean = false): Track = Track(
         id = id,
@@ -41,10 +50,20 @@ data class TrackEntity(
         artworkWidth = artworkWidth,
         artworkHeight = artworkHeight,
         artworkSourceUrl = artworkSourceUrl,
-        artworkUpdatedAt = artworkUpdatedAt
+        artworkUpdatedAt = artworkUpdatedAt,
+        channel = channel,
+        description = description,
+        language = language,
+        tags = tags.split(TAG_SEPARATOR).map { it.trim() }.filter { it.isNotBlank() },
+        categoryMetadata = categoryMetadata,
+        categoryKey = categoryKey,
+        publishedText = publishedText,
+        viewCount = viewCount
     )
 
     companion object {
+        private const val TAG_SEPARATOR = "\u001F"
+
         fun fromDomain(track: Track): TrackEntity = TrackEntity(
             id = track.id,
             title = track.title,
@@ -60,7 +79,15 @@ data class TrackEntity(
             artworkWidth = track.artworkWidth,
             artworkHeight = track.artworkHeight,
             artworkSourceUrl = track.artworkSourceUrl,
-            artworkUpdatedAt = track.artworkUpdatedAt
+            artworkUpdatedAt = track.artworkUpdatedAt,
+            channel = track.channel,
+            description = track.description,
+            language = track.language,
+            tags = track.tags.joinToString(TAG_SEPARATOR),
+            categoryMetadata = track.categoryMetadata,
+            categoryKey = track.categoryKey,
+            publishedText = track.publishedText,
+            viewCount = track.viewCount
         )
     }
 }

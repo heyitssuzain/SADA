@@ -192,7 +192,7 @@ fun TrackRow(
                             SadaApplication.from(context).downloadManager.downloadTrack(track)
                             onMessage("Download started")
                         } else {
-                            onMessage("The review does not grant offline copies for this recording.")
+                            onMessage("Dynamic discoveries are streaming-only; offline saving needs an explicit registry grant.")
                         }
                     }
                 )
@@ -276,7 +276,7 @@ fun CandidateRow(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "Unverified candidate · ${classification.category.label} · not playable",
+                text = "REVIEW · ${classification.category.label} · not playable",
                 style = MaterialTheme.typography.labelSmall,
                 color = Muted
             )

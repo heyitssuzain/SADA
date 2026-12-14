@@ -6,13 +6,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The 13 acceptance scenarios for the content gate, written against the pure gateway so
- * they run on a plain JVM with no Android framework or network.
+ * Playback acceptance tests for the metadata-based policy.
+ *
+ * A strong Islamic title is playable without a per-recording registry entry. Explicit registry
+ * suspensions/rejections still override metadata, and REVIEW/BLOCK results never play.
  */
 class IslamicContentGatewayTest {
 
     @Test
-    fun `approved naat is playable`() {
+    fun `registry-approved naat is playable`() {
         val gateway = IslamicContentGateway(
             FakeRegistry(listOf(recording("naat_000001", category = ContentCategory.NAAT)))
         )
@@ -24,28 +26,39 @@ class IslamicContentGatewayTest {
     }
 
     @Test
-    fun `unregistered recording is not playable`() {
+    fun `unregistered neutral recording is not playable`() {
         val gateway = IslamicContentGateway(FakeRegistry(emptyList()))
         val result = gateway.authorizePlayback(track("unknown_001"))
 
         assertTrue(result is IslamicContentGateway.Authorization.Denied)
         assertEquals(
-            IslamicContentGateway.DenialReason.NOT_REGISTERED,
+            IslamicContentGateway.DenialReason.METADATA_NEEDS_REVIEW,
             (result as IslamicContentGateway.Authorization.Denied).reason
         )
     }
 
     @Test
-    fun `a mainstream Islamic title does not become approved`() {
+    fun `strong Islamic title is dynamically playable without registry approval`() {
         val gateway = IslamicContentGateway(FakeRegistry(emptyList()))
-        val discovered = listOf(track("mainstream01", title = "Surah Ar-Rahman", artist = "Some Channel"))
+        val discovered = track("dynamic001", title = "Quran Recitation - Surah Yaseen")
 
-        val evaluation = gateway.evaluate(discovered)
+        assertEquals(
+            IslamicContentGateway.Authorization.Allowed,
+            gateway.authorizePlayback(discovered)
+        )
+        assertEquals(ContentCategory.QURAN, gateway.categoryOf(discovered))
+    }
 
-        assertTrue(evaluation.approved.isEmpty())
-        assertEquals(1, evaluation.candidates.size)
-        assertEquals(ContentCategory.QURAN, evaluation.candidates.single().classification.category)
-        assertTrue(gateway.authorizePlayback(evaluation.candidates.single().track) is IslamicContentGateway.Authorization.Denied)
+    @Test
+    fun `streaming dynamic discovery is not downloadable`() {
+        val gateway = IslamicContentGateway(FakeRegistry(emptyList()))
+        val discovered = track("dynamic002", title = "Arabic Nasheed")
+
+        assertTrue(gateway.authorizePlayback(discovered) is IslamicContentGateway.Authorization.Allowed)
+        assertEquals(
+            IslamicContentGateway.DenialReason.OFFLINE_NOT_PERMITTED,
+            (gateway.authorizeDownload(discovered) as IslamicContentGateway.Authorization.Denied).reason
+        )
     }
 
     @Test
@@ -89,6 +102,27 @@ class IslamicContentGatewayTest {
     }
 
     @Test
+    fun `a registry suspension overrides strong title metadata`() {
+        val gateway = IslamicContentGateway(
+            FakeRegistry(
+                listOf(
+                    recording(
+                        "suspended02",
+                        status = VerificationStatus.SUSPENDED,
+                        title = "Naat Sharif"
+                    )
+                )
+            )
+        )
+
+        assertEquals(
+            IslamicContentGateway.DenialReason.SUSPENDED,
+            (gateway.authorizePlayback(track("suspended02", title = "Naat Sharif")) as
+                IslamicContentGateway.Authorization.Denied).reason
+        )
+    }
+
+    @Test
     fun `pending recording is blocked`() {
         val gateway = IslamicContentGateway(
             FakeRegistry(listOf(recording("pending0001", status = VerificationStatus.PENDING)))
@@ -96,7 +130,8 @@ class IslamicContentGatewayTest {
 
         assertEquals(
             IslamicContentGateway.DenialReason.PENDING,
-            (gateway.authorizePlayback(track("pending0001")) as IslamicContentGateway.Authorization.Denied).reason
+            (gateway.authorizePlayback(track("pending0001")) as
+                IslamicContentGateway.Authorization.Denied).reason
         )
     }
 
@@ -140,7 +175,7 @@ class IslamicContentGatewayTest {
     }
 
     @Test
-    fun `evaluate separates approved blocked and advisory candidates`() {
+    fun `evaluate separates playable review and blocked results`() {
         val gateway = IslamicContentGateway(
             FakeRegistry(
                 listOf(
@@ -152,18 +187,18 @@ class IslamicContentGatewayTest {
         val discovered = listOf(
             track("approved01", title = "Different title", artist = "Different artist"),
             track("blocked001"),
-            track("candidate01", title = "Naat Sharif", artist = "A reciter"),
+            track("dynamic01", title = "Naat Sharif", artist = "A reciter"),
+            track("review001", title = "Mustafa", artist = "Unknown uploader"),
             track("entertain01", title = "Bollywood remix slowed reverb", artist = "DJ")
         )
 
         val evaluation = gateway.evaluate(discovered)
 
-        assertEquals(listOf("approved01"), evaluation.approved.map { it.id })
-        assertEquals(listOf("blocked001"), evaluation.blocked.map { it.id })
-        assertEquals(listOf("candidate01"), evaluation.candidates.map { it.track.id })
-        // The canonical registry metadata wins over the discovered title.
-        assertEquals("Reviewed title", evaluation.approved.single().title)
-        assertEquals("Reviewed creator", evaluation.approved.single().artist)
+        assertEquals(listOf("approved01", "dynamic01"), evaluation.approved.map { it.id })
+        assertEquals(listOf("blocked001", "entertain01"), evaluation.blocked.map { it.id })
+        assertEquals(listOf("review001"), evaluation.candidates.map { it.track.id })
+        assertEquals("Reviewed title", evaluation.approved.first().title)
+        assertEquals(ContentCategory.NAAT, evaluation.approved.last().categoryKey?.let(ContentCategory::fromKey))
     }
 
     @Test
@@ -176,7 +211,8 @@ class IslamicContentGatewayTest {
             )
         )
 
-        assertEquals(1, evaluation.candidates.size)
+        assertEquals(1, evaluation.approved.size)
+        assertEquals("dupe000001", evaluation.approved.single().id)
     }
 
     @Test
@@ -209,7 +245,7 @@ class IslamicContentGatewayTest {
     }
 
     @Test
-    fun `only approved records are reported as playable or granted`() {
+    fun `only approved records are reported as granted`() {
         val gateway = IslamicContentGateway(
             FakeRegistry(
                 listOf(

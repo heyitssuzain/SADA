@@ -38,6 +38,7 @@ class SadaPreferences(private val context: Context) {
         val COUPLE_LAN_RECONNECT = booleanPreferencesKey("couple_lan_reconnect")
         val UI_LANGUAGE = stringPreferencesKey("ui_language")
         val REVIEW_SUBMISSIONS = stringPreferencesKey("review_submissions")
+        val HOME_FEED_CACHE = stringPreferencesKey("home_feed_cache")
     }
 
     /** Interface language: en, ur, ar or hi. Content metadata keeps its own language. */
@@ -188,6 +189,21 @@ class SadaPreferences(private val context: Context) {
 
     suspend fun clearReviewSubmissions() {
         context.dataStore.edit { prefs -> prefs.remove(Keys.REVIEW_SUBMISSIONS) }
+    }
+
+    // ------------------------------------------------------------------------------------
+    // Cached discovery home feed (metadata only; never audio)
+    // ------------------------------------------------------------------------------------
+
+    val homeFeedCache: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.HOME_FEED_CACHE].orEmpty()
+    }
+
+    suspend fun setHomeFeedCache(json: String) {
+        context.dataStore.edit { prefs ->
+            if (json.isBlank()) prefs.remove(Keys.HOME_FEED_CACHE)
+            else prefs[Keys.HOME_FEED_CACHE] = json
+        }
     }
 
     // ------------------------------------------------------------------------------------

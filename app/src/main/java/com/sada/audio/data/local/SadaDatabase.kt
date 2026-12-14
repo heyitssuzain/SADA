@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.sada.audio.content.RegistryDao
 import com.sada.audio.content.VerifiedRecordingEntity
 import com.sada.audio.data.local.dao.DownloadDao
@@ -21,8 +23,9 @@ import com.sada.audio.data.local.entities.TrackEntity
 /**
  * Local-first store. Library data never leaves the device and there is no server copy.
  *
- * `verified_recordings` is the authoritative recording registry. It is written only by the
- * bundled seed and by a signed, reviewed manifest — never by search results.
+ * `verified_recordings` is the authoritative override registry. It is written only by the
+ * bundled seed and by a signed, reviewed manifest — never by search results. Dynamic
+ * discovery is filtered separately by content metadata.
  */
 @Database(
     entities = [
@@ -34,7 +37,7 @@ import com.sada.audio.data.local.entities.TrackEntity
         DownloadEntity::class,
         VerifiedRecordingEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class SadaDatabase : RoomDatabase() {
@@ -50,13 +53,34 @@ abstract class SadaDatabase : RoomDatabase() {
         @Volatile
         private var instance: SadaDatabase? = null
 
+        /**
+         * Discovery metadata is persisted so a dynamically ALLOWed track can be re-authorised
+         * after process death without treating its absence as approval. Existing rows keep
+         * their library/download state and gain empty metadata.
+         */
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tracks ADD COLUMN channel TEXT")
+                db.execSQL("ALTER TABLE tracks ADD COLUMN description TEXT")
+                db.execSQL("ALTER TABLE tracks ADD COLUMN language TEXT")
+                db.execSQL("ALTER TABLE tracks ADD COLUMN tags TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE tracks ADD COLUMN categoryMetadata TEXT")
+                db.execSQL("ALTER TABLE tracks ADD COLUMN categoryKey TEXT")
+                db.execSQL("ALTER TABLE tracks ADD COLUMN publishedText TEXT")
+                db.execSQL("ALTER TABLE tracks ADD COLUMN viewCount INTEGER")
+            }
+        }
+
         fun getInstance(context: Context): SadaDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     SadaDatabase::class.java,
                     "sada_music.db"
-                ).build().also { instance = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { instance = it }
             }
     }
 }

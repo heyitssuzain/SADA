@@ -22,6 +22,7 @@ data class ReviewSubmission(
     val description: String? = null,
     val category: String? = null,
     val confidence: String? = null,
+    val decision: String? = null,
     val score: Int = 0,
     val signals: List<String> = emptyList(),
     val note: String = "",
@@ -37,6 +38,7 @@ data class ReviewSubmission(
             description = candidate.track.description?.trim()?.take(500),
             category = candidate.classification.category.key,
             confidence = candidate.classification.confidence.name,
+            decision = candidate.classification.decision.name,
             score = candidate.classification.score,
             signals = candidate.classification.signals.take(8)
         )

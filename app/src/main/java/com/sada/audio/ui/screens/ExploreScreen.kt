@@ -76,8 +76,8 @@ fun ExploreScreen(
             Column {
                 SadaHeader(
                     title = "Explore",
-                    eyebrow = "The reviewed collection",
-                    subtitle = "Eight categories, one editorial standard."
+                    eyebrow = "Live Islamic discovery",
+                    subtitle = "Categories, language lanes and registry overrides."
                 )
                 Row(
                     Modifier
@@ -95,7 +95,7 @@ fun ExploreScreen(
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = "Search the registry or discover online",
+                        text = "Search live Islamic audio",
                         style = MaterialTheme.typography.bodyMedium,
                         color = Muted,
                         modifier = Modifier.weight(1f)
@@ -109,7 +109,6 @@ fun ExploreScreen(
         items(ContentCategory.entries, key = { it.key }) { category ->
             CategoryBlock(
                 category = category,
-                approvedCount = approved.count { it.category == category },
                 onClick = { onCategory(category) }
             )
         }
@@ -151,7 +150,7 @@ fun ExploreScreen(
 
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
-                SectionHeader(title = "Recently reviewed")
+                SectionHeader(title = "Registry picks")
                 Spacer(Modifier.height(6.dp))
                 recentlyReviewed.forEach { record ->
                     Row(
@@ -271,7 +270,6 @@ fun ExploreScreen(
 @Composable
 private fun CategoryBlock(
     category: ContentCategory,
-    approvedCount: Int,
     onClick: () -> Unit
 ) {
     Box(
@@ -293,7 +291,7 @@ private fun CategoryBlock(
                 color = Ivory
             )
             Spacer(Modifier.height(2.dp))
-            CategoryLabel(text = if (approvedCount == 0) "Awaiting review" else "$approvedCount approved")
+            CategoryLabel(text = "Live discovery")
             Spacer(Modifier.height(5.dp))
             Text(
                 text = category.arabicLabel,

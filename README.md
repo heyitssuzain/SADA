@@ -2,7 +2,9 @@
 
 **An audio space for the soul.**
 
-SADA is a local-first Android listening app for reviewed Islamic audio: naat, nasheed, manqabat, hamd, Qur'an, durood and salam, lectures and duas. It reuses a proven Media3 playback foundation and puts a **verified-recording gateway** in front of every play and download.
+![SADA app icon](docs/sada-icon-preview.png)
+
+SADA is a local-first Android discovery app for Islamic audio: naat, nasheed, manqabat, hamd, Qur'an, durood and salam, lectures and duas. It reuses a proven Media3 playback foundation and filters discovered YouTube results with a **metadata-based ALLOW / REVIEW / BLOCK gate** backed by optional signed registry overrides.
 
 There is no account, no cloud library, no advertising SDK and no analytics.
 
@@ -12,9 +14,9 @@ There is no account, no cloud library, no advertising SDK and no analytics.
 
 ## The rule that shapes the app
 
-> A title, a channel name, an AI score or a keyword can suggest a candidate. **Only an exact recording identity with an `APPROVED` review can play or download.**
+> A strong title-level Islamic match with no unrelated-content conflict is **ALLOW** and immediately playable. Ambiguous metadata is **REVIEW**; unrelated mainstream audio is **BLOCK**. Only ALLOW enters the playback pipeline.
 
-The gate is not a filter applied to one screen. `IslamicContentGateway` is consulted before stream resolution, queue insertion, fallback resolution, downloads, retries and resumes. A recording that is `PENDING`, `REJECTED` or `SUSPENDED` is not playable, and an approved recording still needs a separate per-recording offline grant to be saved.
+The gate is not a filter applied to one screen. `IslamicContentGateway` is consulted before stream resolution, queue insertion, fallback resolution, retries and resumes. A signed registry can still suspend or reject an exact recording, and dynamic discoveries are streaming-only unless a registry entry grants offline permission.
 
 SADA never silently substitutes another video to keep playback alive, and it has no arbitrary external-URL playback path.
 
@@ -22,22 +24,24 @@ SADA never silently substitutes another video to keep playback alive, and it has
 
 ## What is in the app
 
-- **Home** — greeting, the reviewed collection, category rails, recent listening and recently reviewed recordings.
-- **Explore** — eight categories, twelve language-aware discovery lanes, recently reviewed recordings, Arabic/Urdu sections and popular creators.
-- **Search** — multi-query discovery (Arabic, Urdu, Hindi, English and Roman Urdu), pagination, provider suggestions, approved results, and a visually distinct *unverified candidates* section that cannot be played.
-- **Review queue** — candidate requests are stored locally and can be exported as JSON for the catalog maintenance workflow.
+- **Home** — an immersive, auto-rotating discovery hero plus Naat, Nasheed, Arabic Nasheed, Manqabat, Bayan/Taqreer, Quran, Hamd/Durood and Recently Discovered rails, followed by Continue Listening and Recently Played.
+- **Explore** — eight categories, twelve language-aware discovery lanes, registry picks, Arabic/Urdu sections and popular creators.
+- **Search** — multi-query discovery (Arabic, Urdu, Hindi, English and Roman Urdu), pagination, provider suggestions, playable ALLOW results and a distinct *Needs review* section that cannot be played.
+- **Review queue** — REVIEW metadata can be stored locally and exported as JSON for the catalog maintenance workflow.
 - **Library** — favourites, playlists, downloads, listening history.
-- **Settings** — playback, reduced motion, privacy, verification and data controls.
-- **Mini player + Now Playing** — large artwork, queue, seek, shuffle, repeat, play next, 0.5×–2× speed, sleep timer, favourites and playlists.
-- **Editorial screens** — verification policy, privacy statement, sources and licensing, about.
+- **Settings** — playback, reduced motion, privacy, content-filter information and data controls.
+- **Mini player + Now Playing** — edge-to-edge full-bleed player, large artwork, queue, seek, shuffle, repeat, play next, 0.5×–2× speed, sleep timer, favourites and playlists.
+- **Editorial screens** — content-filter policy, privacy statement, sources and licensing, about.
 - Arabic and Urdu metadata is rendered with the platform's shaping and RTL direction rather than transliterated away.
-- Reduced Motion is honoured from both the app preference and the system animation setting.
+- Reduced Motion is honoured from both the app preference and the system animation setting, including hero auto-rotation.
 
 ---
 
-## The reviewed catalog (v1)
+## Discovery and the registry override
 
-30 recordings are bundled, all `APPROVED` and all **streaming-only**:
+SADA dynamically discovers Islamic audio through the existing InnerTube client. Results are filtered by title, description, tags/category metadata where available, creator/channel identity and language-aware normalization.
+
+A bundled 30-recording registry remains as a deliberate override layer, all **streaming-only**:
 
 | Category | Count |
 | --- | ---: |
@@ -51,9 +55,9 @@ SADA never silently substitutes another video to keep playback alive, and it has
 | Duas | 3 |
 | **Total** | **30** |
 
-Every seeded identity was resolved through the provider's public oEmbed endpoint on **14 December 2026** and matched to its title and publishing channel. The full table, credits and the licensing caveat are in [`docs/CATALOG.md`](docs/CATALOG.md).
+The registry can approve an exact identity, grant an offline copy, or suspend/reject. A metadata ALLOW cannot override a registry suspension. The full table and licensing caveat are in [`docs/CATALOG.md`](docs/CATALOG.md).
 
-Approval here is an **editorial review of the recording identity and its suitability for this collection**. It is not a scholarly endorsement of every statement in a lecture, a fatwa, or a claim of rights ownership.
+Approval here is an **editorial and rights/metadata control**. Neither the filter nor the registry is a scholarly endorsement of every statement in a lecture, a fatwa, or a claim of rights ownership.
 
 ---
 
@@ -62,19 +66,22 @@ Approval here is an **editorial review of the recording identity and its suitabi
 ```
                  InnerTube discovery
                          │
-                 SadaSearchRepository
+        ┌────────────────┴────────────────┐
+        │                                 │
+  DiscoveryEngine                  HomeDiscoveryRepository
+  (queries/pagination/cache)       (hero + 8 discovery rails)
+        │                                 │
+        └────────────────┬────────────────┘
                          │
-          ┌──────────────┴──────────────┐
-          │                             │
-   APPROVED registry              Advisory candidates
-   (canonical metadata)           (never playable)
-          │
-   IslamicContentGateway  ◄──── Room `verified_recordings`
-          │                     ▲
-   MusicPlayerManager           │ bundled JSON + validated updates
-   DownloadManager              │
-          │
-  Media3 / ExoPlayer / MediaSessionService
+               IslamicContentGateway
+          metadata ALLOW / REVIEW / BLOCK
+                         │            ▲
+                 ALLOW results        │ signed registry overrides
+                         │            │ Room `verified_recordings`
+                 MusicPlayerManager   │
+                 DownloadManager      │
+                         │
+        Media3 / ExoPlayer / MediaSessionService
 ```
 
 ### Reused foundation
@@ -88,9 +95,9 @@ The playback engine is not reimplemented. The project preserves the proven piece
 
 ### Added for SADA
 
-- `content/` — registry models, validation, DAO/repository, gateway, classifier, search wrapper and playlist ordering.
-- `assets/registry/approved_recordings.json` — the bundled reviewed catalog.
-- A completely new Compose UI: theme, icons, components, ten screens, navigation shell and the registry splash.
+- `content/` — metadata filter, discovery engine/cache, registry override, gateway, home feed assembler and playlist ordering.
+- `assets/registry/approved_recordings.json` — optional bundled override catalog.
+- A completely new Compose UI: theme, dynamic Home hero, custom adaptive icon, components, screens, navigation shell and registry splash.
 - Gateway authorization at every playback and download entry point.
 - Offline permission that is granted **per recording**, never per category.
 
@@ -116,7 +123,7 @@ The authoritative build runs in GitHub Actions:
 2. Choose the latest successful run on `main`.
 3. Download the `sada-debug-apk` or `sada-release-apk` artifact and install it on Android 8.0+ (API 26).
 
-Latest local validation: Gradle 8.11.1 `testDebugUnitTest` passed the expanded JVM suite, and `assembleRelease` produced an `apksigner`-verified 4096-bit RSA signed APK (v1.1.0). GitHub Actions run [`49252371309`](https://github.com/heyitssuzain/SADA/actions/runs/49252371309) repeated the checks successfully; the tag run [`49253460909`](https://github.com/heyitssuzain/SADA/actions/runs/49253460909) published the release.
+Latest local validation: Gradle 8.11.1 `testDebugUnitTest` passed 86 JVM tests, and `assembleRelease` produced an `apksigner`-verified 4096-bit RSA signed APK (v1.2.0).
 
 The latest release is [SADA v1.1.0](https://github.com/heyitssuzain/SADA/releases/tag/v1.1.0), with a signed APK and matching SHA-256 checksum. The previous release is [v1.0.0](https://github.com/heyitssuzain/SADA/releases/tag/v1.0.0).
 
@@ -128,14 +135,16 @@ The release APK is signed with the repository's **demo release key** (`keystore/
 
 CI runs JVM unit tests before assembling APKs. The suite covers the required acceptance scenarios without a device or network:
 
-- approved naat playback, unverified content, mainstream Islamic titles that are *not* approved;
-- pending, rejected and suspended statuses, provider mismatch;
-- playback authorization, re-resolution identity stability, per-recording download permission;
+- dynamic ALLOW playback, REVIEW/BLOCK exclusion, registry suspension overrides;
+- Naat, Nasheed, Quran, Bayan/Taqreer, Dua/Durood positive recognition;
+- mainstream/Bollywood/anime/remix false-positive rejection and description-only ambiguity;
+- pending/rejected/suspended statuses and provider mismatch;
+- playback authorization, re-resolution identity stability and registry-only download permission;
 - registry parsing and fail-closed validation;
 - RSA/SHA-256 manifest signature verification, stale-version rejection and suspension merge rules;
 - multi-query discovery, Arabic/Urdu/Hindi language routing, pagination, exact-ID deduplication and partial failures;
-- confidence levels and false-positive rejection;
-- advisory classification, queue arithmetic and playlist reorder rules.
+- Home hero/rail assembly, ALLOW-only rails and cache round-trip;
+- queue arithmetic and playlist reorder rules.
 
 See [`docs/TESTING.md`](docs/TESTING.md) for the scenario-to-test map. The tests are JVM tests; no instrumented/emulator suite is included.
 
@@ -149,12 +158,13 @@ See [`docs/TESTING.md`](docs/TESTING.md) for the scenario-to-test map. The tests
 
 **Limits:**
 
-- The verification gate lives in the client. It makes the shipped app fail closed; it is **not tamper-proof DRM** and must not be described as one.
-- Offline saving is implemented but currently **disabled for every bundled recording** because the provider's terms do not clearly permit offline copies.
+- The metadata filter and registry gate live in the client. They make the shipped app best-effort and fail closed; they are **not tamper-proof DRM** and must not be described as one.
+- Offline saving is implemented but currently **disabled for dynamic discoveries and every bundled recording** because the provider's terms do not clearly permit offline copies.
 - SADA does not host or license the recordings. Streaming through the provider is subject to the provider's terms and the rights of reciters/publishers.
 - No signed registry-update channel is enabled by default (`REGISTRY_MANIFEST_URL` and `REGISTRY_PUBLIC_KEY` are blank). The mechanism is implemented and documented in [`docs/CATALOG_UPDATES.md`](docs/CATALOG_UPDATES.md).
-- Discovery results depend on the provider and its ranking; SADA never fabricates search results.
-- Playback availability depends on the provider; a video can be removed, age-restricted or region-blocked after review.
+- Discovery results depend on the provider and its ranking; SADA never fabricates search results, trending numbers or popularity metrics.
+- Metadata filtering can misclassify unfamiliar content. REVIEW results are excluded rather than guessed into the queue.
+- Playback availability depends on the provider; a video can be removed, age-restricted or region-blocked after discovery.
 - Only the YouTube provider is supported.
 - The release key in this repository is a public demo key, not a store-ready signing identity.
 

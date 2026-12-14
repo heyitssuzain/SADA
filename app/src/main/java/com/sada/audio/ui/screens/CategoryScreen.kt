@@ -1,5 +1,6 @@
 package com.sada.audio.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,9 +17,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -27,12 +31,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sada.audio.SadaApplication
 import com.sada.audio.content.ContentCategory
-import com.sada.audio.content.VerificationStatus
 import com.sada.audio.domain.model.Track
 import com.sada.audio.ui.components.EmptyState
 import com.sada.audio.ui.components.Hairline
+import com.sada.audio.ui.components.InlineNotice
 import com.sada.audio.ui.components.SadaHeader
 import com.sada.audio.ui.components.SadaIcons
+import com.sada.audio.ui.components.ThinProgress
 import com.sada.audio.ui.components.TrackRow
 import com.sada.audio.ui.theme.Ivory
 import com.sada.audio.ui.theme.IvoryDim
@@ -57,12 +62,25 @@ fun CategoryScreen(
     val playback by app.playerManager.playbackState.collectAsStateWithLifecycle()
     val favoriteIds = remember(favorites) { favorites.map { it.id }.toSet() }
 
-    val tracks: List<Track> = remember(records, category) {
-        if (category == null) emptyList()
-        else records
-            .filter { it.status == VerificationStatus.APPROVED && it.category == category }
-            .sortedWith(compareBy({ it.creator.lowercase() }, { it.title.lowercase() }))
-            .map(app.registryRepository::toTrack)
+    var tracks by remember(categoryKey) { mutableStateOf(emptyList<Track>()) }
+    var loading by remember(categoryKey) { mutableStateOf(false) }
+    var error by remember(categoryKey) { mutableStateOf<String?>(null) }
+    var cursor by remember(categoryKey) {
+        mutableStateOf<com.sada.audio.content.DiscoveryCursor?>(null)
+    }
+
+    LaunchedEffect(categoryKey) {
+        if (category == null) return@LaunchedEffect
+        loading = true
+        error = null
+        val result = app.searchRepository.search(
+            query = "",
+            category = category
+        )
+        tracks = (result.local + result.approved).distinctBy { it.id }
+        cursor = result.cursor
+        error = result.error
+        loading = false
     }
 
     LazyColumn(
@@ -72,14 +90,26 @@ fun CategoryScreen(
         item {
             SadaHeader(
                 title = category?.label ?: "Unknown category",
-                eyebrow = "Reviewed collection",
+                eyebrow = "Live Islamic discovery",
                 subtitle = if (category == null) {
                     "This category is not part of SADA."
                 } else {
-                    "${tracks.size} approved recording${if (tracks.size == 1) "" else "s"}. Only these can be played."
+                    "${tracks.size} playable discovery result${if (tracks.size == 1) "" else "s"}. REVIEW and BLOCK results stay out."
                 },
                 onBack = onBack
             )
+        }
+
+        if (loading) {
+            item { ThinProgress(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) }
+        }
+        if (error != null) {
+            item {
+                InlineNotice(
+                    text = error ?: "",
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                )
+            }
         }
 
         if (category != null) {
@@ -111,14 +141,14 @@ fun CategoryScreen(
         if (tracks.isEmpty()) {
             item {
                 EmptyState(
-                    title = if (category == null) "Nothing here" else "Awaiting review",
+                    title = if (category == null) "Nothing here" else "No clear discovery yet",
                     message = if (category == null) {
                         "Choose a category from Explore."
                     } else {
-                        "No recording in this category has completed review yet. SADA does not fill the gap with keyword matches."
+                        "The provider returned no result with strong enough Islamic metadata. SADA does not fill the gap with unrelated mainstream audio."
                     },
                     icon = SadaIcons.Library,
-                    actionLabel = "How verification works",
+                    actionLabel = "How filtering works",
                     onAction = onOpenPolicy
                 )
             }
@@ -175,16 +205,40 @@ fun CategoryScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    SadaIcons.Verified,
+                    SadaIcons.Shield,
                     contentDescription = null,
                     tint = Olive,
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(Modifier.size(8.dp))
                 Text(
-                    text = "Every entry was reviewed as this exact recording.",
+                    text = "Dynamic results passed the metadata ALLOW filter.",
                     style = MaterialTheme.typography.labelSmall,
                     color = Muted
+                )
+            }
+            if (cursor?.hasMore == true) {
+                Text(
+                    text = "Load more discoveries",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Olive,
+                    modifier = Modifier
+                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                        .clickable {
+                            if (category == null || loading) return@clickable
+                            loading = true
+                            scope.launch {
+                                val next = app.searchRepository.search(
+                                    query = "",
+                                    category = category,
+                                    cursor = cursor
+                                )
+                                tracks = (tracks + next.approved).distinctBy { it.id }
+                                cursor = next.cursor
+                                error = next.error
+                                loading = false
+                            }
+                        }
                 )
             }
         }

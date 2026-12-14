@@ -140,7 +140,7 @@ private fun RegistrySplash(reduced: Boolean) {
             }
             Spacer(Modifier.height(14.dp))
             Text(
-                text = "Opening the reviewed collection",
+                text = "Opening Islamic audio discovery",
                 style = MaterialTheme.typography.bodySmall,
                 color = IvoryDim
             )
@@ -199,22 +199,24 @@ private fun SadaRoot(reduced: Boolean) {
             }
         },
         bottomBar = {
-            Column(Modifier.navigationBarsPadding()) {
-                val showMini = playback.currentTrack != null && currentRoute != "player"
-                if (showMini) {
-                    MiniPlayer(
-                        state = playback,
-                        category = playback.currentTrack?.let { app.gateway.categoryOf(it.id) },
-                        onOpen = openPlayer,
-                        onToggle = { app.playerManager.togglePlayPause() },
-                        onNext = { app.playerManager.playNext() }
-                    )
-                }
-                if (currentRoute != null && currentRoute in rootRoutes) {
-                    SadaBottomBar(
-                        currentRoute = currentRoute,
-                        onSelect = openRoot
-                    )
+            if (currentRoute != "player") {
+                Column(Modifier.navigationBarsPadding()) {
+                    val showMini = playback.currentTrack != null
+                    if (showMini) {
+                        MiniPlayer(
+                            state = playback,
+                            category = playback.currentTrack?.let { app.gateway.categoryOf(it) },
+                            onOpen = openPlayer,
+                            onToggle = { app.playerManager.togglePlayPause() },
+                            onNext = { app.playerManager.playNext() }
+                        )
+                    }
+                    if (currentRoute != null && currentRoute in rootRoutes) {
+                        SadaBottomBar(
+                            currentRoute = currentRoute,
+                            onSelect = openRoot
+                        )
+                    }
                 }
             }
         }
@@ -222,12 +224,18 @@ private fun SadaRoot(reduced: Boolean) {
         val enter: EnterTransition = if (reduced) EnterTransition.None else fadeIn(tween(220))
         val exit: ExitTransition = if (reduced) ExitTransition.None else fadeOut(tween(140))
 
+        // The Now Playing surface is the one full-bleed destination: it draws behind the
+        // transparent system bars and applies its own safe-area padding to controls.
+        val contentModifier = if (currentRoute == "player") {
+            Modifier.fillMaxSize()
+        } else {
+            Modifier.fillMaxSize().padding(innerPadding)
+        }
+
         NavHost(
             navController = navController,
             startDestination = "home",
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+            modifier = contentModifier,
             enterTransition = { enter },
             exitTransition = { exit },
             popEnterTransition = { enter },
@@ -238,6 +246,7 @@ private fun SadaRoot(reduced: Boolean) {
                     onOpenPlayer = openPlayer,
                     onCategory = { navController.navigate("category/${it.key}") },
                     onCreator = { navController.navigate("creator/${Uri.encode(it)}") },
+                    onSearch = { openRoot("search") },
                     onOpenPolicy = { openInfo("policy") },
                     onMessage = showMessage
                 )

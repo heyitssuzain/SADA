@@ -24,8 +24,8 @@ data class Track(
     val artworkSourceUrl: String? = null,
     val artworkUpdatedAt: Long = 0L,
     /**
-     * Provider identity used by the content gateway. A recording is only playable when its
-     * provider and recording id both match an approved registry entry.
+     * Provider identity used by the content gateway. Provider + recording id are the exact
+     * identity carried through stream resolution and re-resolution.
      */
     val provider: String = "YOUTUBE",
     /** Publishing channel, when discovery exposes it separately from the display artist. */
@@ -33,7 +33,17 @@ data class Track(
     /** Short provider description/snippet used only as advisory classification evidence. */
     val description: String? = null,
     /** BCP-47-ish language hint from the discovery lane, e.g. "ar", "ur", "hi", "en". */
-    val language: String? = null
+    val language: String? = null,
+    /** Provider tags/keywords when discovery or watch metadata exposes them. */
+    val tags: List<String> = emptyList(),
+    /** Provider category metadata (e.g. Music, Education), when available. */
+    val categoryMetadata: String? = null,
+    /** Classifier category key assigned during discovery; used for labels and grouping. */
+    val categoryKey: String? = null,
+    /** Human-readable provider publication text, e.g. "2 days ago". Never a fabricated date. */
+    val publishedText: String? = null,
+    /** Provider view count when available; used only as an internal ranking signal. */
+    val viewCount: Long? = null
 ) {
     val formattedDuration: String
         get() {

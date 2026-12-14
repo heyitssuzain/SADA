@@ -4,6 +4,7 @@ import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.sada.audio.content.CachingDiscoverySource
+import com.sada.audio.content.HomeDiscoveryRepository
 import com.sada.audio.content.HttpSignedManifestFetcher
 import com.sada.audio.content.InnerTubeDiscoverySource
 import com.sada.audio.content.IslamicContentGateway
@@ -50,6 +51,9 @@ class SadaApplication : Application(), ImageLoaderFactory {
     lateinit var searchRepository: SadaSearchRepository
         private set
 
+    lateinit var homeDiscoveryRepository: HomeDiscoveryRepository
+        private set
+
     lateinit var registryUpdater: RegistryUpdater
         private set
 
@@ -73,11 +77,17 @@ class SadaApplication : Application(), ImageLoaderFactory {
         registryRepository = RegistryRepository(this, database.registryDao())
         gateway = IslamicContentGateway(registryRepository)
         val innerTube = InnerTubeApiClient()
+        val discoverySource = CachingDiscoverySource(InnerTubeDiscoverySource(innerTube))
         searchRepository = SadaSearchRepository(
-            discovery = CachingDiscoverySource(InnerTubeDiscoverySource(innerTube)),
+            discovery = discoverySource,
             gateway = gateway,
             registry = registryRepository,
             suggestionSource = innerTube::getSuggestions
+        )
+        homeDiscoveryRepository = HomeDiscoveryRepository(
+            discovery = discoverySource,
+            gateway = gateway,
+            preferences = preferences
         )
         registryUpdater = RegistryUpdater(
             repository = registryRepository,

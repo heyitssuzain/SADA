@@ -121,7 +121,7 @@ fun SettingsScreen(
         item {
             SettingAction(
                 title = "Download quality",
-                subtitle = "Only used when a review grants an offline copy.",
+                subtitle = "Only used when a registry grant allows an offline copy.",
                 value = when (quality) {
                     "low" -> "Low · 70 kbps"
                     "medium" -> "Medium · 128 kbps"
@@ -143,12 +143,12 @@ fun SettingsScreen(
             Spacer(Modifier.height(10.dp))
             Hairline(Modifier.padding(horizontal = 20.dp), color = HairlineColor)
             Spacer(Modifier.height(22.dp))
-            SectionHeader(title = "Verified content")
+            SectionHeader(title = "Content filtering")
             Spacer(Modifier.height(4.dp))
         }
         item {
             Column(Modifier.padding(horizontal = 20.dp)) {
-                KeyValueRow("Approved recordings", approved.toString(), accent = true)
+                KeyValueRow("Registry entries", approved.toString(), accent = true)
                 Hairline(color = HairlineColor)
                 KeyValueRow("Review queue", reviewSubmissions.size.toString())
                 Hairline(color = HairlineColor)
@@ -197,8 +197,8 @@ fun SettingsScreen(
         item {
             Spacer(Modifier.height(10.dp))
             SettingAction(
-                title = "How verification works",
-                subtitle = "Review statuses, exact recording identity, and corrections.",
+                title = "How filtering works",
+                subtitle = "ALLOW, REVIEW and BLOCK, exact identity, and registry overrides.",
                 value = null,
                 onClick = onOpenPolicy
             )
@@ -206,9 +206,9 @@ fun SettingsScreen(
         item {
             InlineNotice(
                 text = if (seedError == null) {
-                    "The registry is human-reviewed per recording. A title or a keyword can never approve playback."
+                    "Metadata decides ALLOW, REVIEW or BLOCK. A signed registry entry can still suspend or reject a recording."
                 } else {
-                    "The bundled registry could not be read on this device ($seedError). Nothing can be played until it is restored."
+                    "The local registry could not be read on this device ($seedError). Registry overrides are unavailable until it is restored."
                 },
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                 accent = seedError == null

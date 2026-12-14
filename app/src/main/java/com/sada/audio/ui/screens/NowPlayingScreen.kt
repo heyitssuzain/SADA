@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -36,7 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -44,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sada.audio.SadaApplication
+import com.sada.audio.content.ContentClassifier
 import com.sada.audio.content.VerificationStatus
 import com.sada.audio.domain.model.Track
 import com.sada.audio.playback.RepeatMode
@@ -88,7 +91,8 @@ fun NowPlayingScreen(
     val record = remember(track?.id, scopeRecords) {
         scopeRecords.firstOrNull { it.recordingId == track?.id }
     }
-    val category = record?.category ?: track?.let { app.gateway.categoryOf(it.id) }
+    val category = record?.category ?: track?.let { app.gateway.categoryOf(it) }
+    val decision = track?.let { ContentClassifier.assess(it).decision }
     val offlineGranted = track?.let { app.gateway.offlineGranted(it.id) } == true
 
     var scrubFraction by remember(track?.id) { mutableStateOf<Float?>(null) }
@@ -98,11 +102,17 @@ fun NowPlayingScreen(
     var playlistDialog by remember { mutableStateOf(false) }
 
     if (track == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            contentAlignment = Alignment.Center
+        ) {
             Column {
                 EmptyState(
                     title = "Nothing playing",
-                    message = "Choose an approved recording from Home, Explore or Search.",
+                    message = "Choose a recording from Home, Explore or Search.",
                     icon = SadaIcons.Wave
                 )
                 TextButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterHorizontally)) {
@@ -124,48 +134,64 @@ fun NowPlayingScreen(
     val sliderPositionMs = (sliderValue * duration).toLong().coerceIn(0L, duration.coerceAtLeast(0L))
     val isPlaying = playback.isPlaying
 
-    Column(
-        modifier = Modifier
+    Box(
+        Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 22.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
-                Icon(
-                    SadaIcons.ChevronDown,
-                    contentDescription = "Close player",
-                    tint = Ivory,
-                    modifier = Modifier.size(22.dp)
+            .background(
+                Brush.verticalGradient(
+                    0f to Champagne.copy(alpha = 0.055f),
+                    0.32f to Ink,
+                    1f to Ink
                 )
-            }
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = if (record?.status == VerificationStatus.APPROVED) "VERIFIED RECORDING" else "PLAYING",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (record?.status == VerificationStatus.APPROVED) Olive else Muted
             )
-            Spacer(Modifier.weight(1f))
-            IconButton(
-                onClick = { queueDialog = true },
-                modifier = Modifier.size(38.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    SadaIcons.Queue,
-                    contentDescription = "Queue",
-                    tint = IvoryDim,
-                    modifier = Modifier.size(20.dp)
+                IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
+                    Icon(
+                        SadaIcons.ChevronDown,
+                        contentDescription = "Close player",
+                        tint = Ivory,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = when {
+                        record?.status == VerificationStatus.APPROVED -> "VERIFIED RECORDING"
+                        decision == ContentClassifier.Decision.ALLOW -> "METADATA ALLOW"
+                        else -> "PLAYING"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (record?.status == VerificationStatus.APPROVED) Olive else Muted
                 )
+                Spacer(Modifier.weight(1f))
+                IconButton(
+                    onClick = { queueDialog = true },
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(
+                        SadaIcons.Queue,
+                        contentDescription = "Queue",
+                        tint = IvoryDim,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
-        }
 
-        Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(14.dp))
 
         HeroArtwork(
             track = track,
@@ -229,7 +255,15 @@ fun NowPlayingScreen(
         }
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            VerifiedMark(compact = true)
+            if (record?.status == VerificationStatus.APPROVED) {
+                VerifiedMark(compact = true)
+            } else {
+                Text(
+                    text = "METADATA-CHECKED DISCOVERY",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Olive
+                )
+            }
             if (category != null) {
                 Spacer(Modifier.width(9.dp))
                 Text("·", style = MaterialTheme.typography.labelSmall, color = Muted)
@@ -426,7 +460,7 @@ fun NowPlayingScreen(
                     text = if (offlineGranted) {
                         "This review grants a local copy for personal listening."
                     } else {
-                        "The review does not grant offline saving for this recording."
+                        "Discovery playback is streaming-only; no offline copy is granted."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = Muted
@@ -460,7 +494,7 @@ fun NowPlayingScreen(
                     color = IvoryDim,
                     modifier = Modifier
                         .clickable {
-                            onMessage("Offline copies are granted per recording; this one is not.")
+                            onMessage("Dynamic discoveries are streaming-only; offline saving needs an explicit grant.")
                         }
                         .padding(6.dp)
                 )
@@ -492,7 +526,8 @@ fun NowPlayingScreen(
             }
         }
 
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(26.dp).navigationBarsPadding())
+        }
     }
 
     if (speedDialog) {

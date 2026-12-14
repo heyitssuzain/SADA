@@ -155,7 +155,7 @@ fun SearchScreen(
             SadaHeader(
                 title = "Search",
                 eyebrow = "Discovery, gated",
-                subtitle = "Approved recordings are playable. Everything else is a candidate."
+                subtitle = "Strong Islamic metadata is playable. Ambiguous results stay out of the queue."
             )
             TextField(
                 value = query,
@@ -328,7 +328,7 @@ fun SearchScreen(
             } else {
                 item {
                     EmptyState(
-                        title = "No approved recording found",
+                        title = "No playable discovery found",
                         message = "SADA does not fabricate results. Try a different phrase, choose a category, or browse the reviewed collection.",
                         icon = SadaIcons.Search,
                         actionLabel = "Browse the collection",
@@ -392,7 +392,7 @@ fun SearchScreen(
             if (current.approved.isNotEmpty()) {
                 item {
                     Spacer(Modifier.height(18.dp))
-                    SectionHeader(title = "Approved online results")
+                    SectionHeader(title = "Playable discoveries")
                     Spacer(Modifier.height(4.dp))
                 }
                 items(current.approved, key = { "live_${it.id}" }) { track ->
@@ -421,10 +421,10 @@ fun SearchScreen(
                     Spacer(Modifier.height(24.dp))
                     Hairline(Modifier.padding(horizontal = 20.dp))
                     Spacer(Modifier.height(18.dp))
-                    SectionHeader(title = "Unverified candidates")
+                    SectionHeader(title = "Needs review")
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "These results look devotional, but no approved recording identity matches. They cannot be played or downloaded.",
+                        text = "These results are ambiguous, conflicting or description-only. They are excluded from playback and the queue.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Muted,
                         modifier = Modifier.padding(horizontal = 20.dp)
@@ -482,7 +482,7 @@ fun SearchScreen(
                         },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     ) {
-                        Text("Load more verified results", color = Olive)
+                        Text("Load more discoveries", color = Olive)
                     }
                 }
             }
@@ -515,7 +515,7 @@ fun SearchScreen(
         AlertDialog(
             onDismissRequest = { candidateInfo = null },
             containerColor = com.sada.audio.ui.theme.SurfaceHigh,
-            title = { Text("Unverified candidate", style = MaterialTheme.typography.headlineMedium, color = Ivory) },
+            title = { Text("Needs review", style = MaterialTheme.typography.headlineMedium, color = Ivory) },
             text = {
                 Column {
                     Text(candidate.track.title, style = MaterialTheme.typography.titleLarge, color = Ivory)
@@ -523,7 +523,7 @@ fun SearchScreen(
                     Text(candidate.track.artist, style = MaterialTheme.typography.bodyMedium, color = IvoryDim)
                     Spacer(Modifier.height(14.dp))
                     Text(
-                        text = "Advisory classification: ${candidate.classification.category.label} (${candidate.classification.score}/100) · ${candidate.classification.confidence.name.replace('_', ' ')}.",
+                        text = "Metadata decision: ${candidate.classification.decision.name} · ${candidate.classification.category.label} (${candidate.classification.score}/100).",
                         style = MaterialTheme.typography.bodyMedium,
                         color = IvoryDim
                     )
@@ -535,7 +535,7 @@ fun SearchScreen(
                     )
                     Spacer(Modifier.height(14.dp))
                     Text(
-                        text = "Classification is not approval. This recording has no reviewed identity in SADA's registry, so it cannot enter playback or downloads.",
+                        text = "This result is REVIEW, not ALLOW. It is excluded from playback, downloads and the normal queue.",
                         style = MaterialTheme.typography.bodySmall,
                         color = IvoryDim
                     )

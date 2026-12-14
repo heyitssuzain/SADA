@@ -406,35 +406,7 @@ class InnerTubeApiClient {
                 for (j in 0 until contents.length()) {
                     val item = contents.optJSONObject(j) ?: continue
                     val videoRenderer = item.optJSONObject("videoRenderer") ?: continue
-
-                    val videoId = videoRenderer.optString("videoId")
-                    if (videoId.isBlank()) continue
-
-                    val titleObj = videoRenderer.optJSONObject("title")
-                    val title = titleObj?.optJSONArray("runs")?.optJSONObject(0)?.optString("text")
-                        ?: titleObj?.optString("simpleText") ?: continue
-
-                    val ownerObj = videoRenderer.optJSONObject("ownerText")
-                        ?: videoRenderer.optJSONObject("shortBylineText")
-                    val artist = ownerObj?.optJSONArray("runs")?.optJSONObject(0)?.optString("text")
-                        ?: "YouTube Music"
-
-                    val lengthText = videoRenderer.optJSONObject("lengthText")?.optString("simpleText") ?: ""
-                    val durationSeconds = parseDurationToSeconds(lengthText)
-
-                    val thumbnailArray = videoRenderer.optJSONObject("thumbnail")
-                        ?.optJSONArray("thumbnails")
-                    val chosen = ArtworkUrlResolver.chooseLargest(parseThumbnails(thumbnailArray))
-                    val artworkUrl = ArtworkUrlResolver.bestUrl(videoId, chosen)
-
-                    val track = Track(
-                        id = videoId,
-                        title = title,
-                        artist = artist,
-                        durationSeconds = durationSeconds,
-                        artworkUrl = artworkUrl
-                    )
-
+                    val track = parseVideoRenderer(videoRenderer) ?: continue
                     if (tracks.none { it.id == track.id }) {
                         tracks.add(track)
                     }
@@ -628,6 +600,14 @@ class InnerTubeApiClient {
                 }.trim().takeIf { it.isNotEmpty() }
             }
 
+        val publishedText = videoRenderer.optJSONObject("publishedTimeText")
+            ?.optString("simpleText")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        val viewCount = parseCompactViewCount(
+            videoRenderer.optJSONObject("viewCountText")?.optString("simpleText").orEmpty()
+        )
+
         return Track(
             id = videoId,
             title = title,
@@ -635,8 +615,26 @@ class InnerTubeApiClient {
             durationSeconds = durationSeconds,
             artworkUrl = artworkUrl,
             channel = artist,
-            description = description
+            description = description,
+            categoryMetadata = "YouTube video",
+            publishedText = publishedText,
+            viewCount = viewCount
         )
+    }
+
+    /** Parses "1.2M views" / "12K views" / "1,234 views" without inventing a number. */
+    internal fun parseCompactViewCount(raw: String): Long? {
+        val text = raw.trim().lowercase()
+        if (text.isBlank()) return null
+        val match = Regex("([0-9][0-9,.]*)\\s*([kmb])?").find(text) ?: return null
+        val base = match.groupValues[1].replace(",", "").toDoubleOrNull() ?: return null
+        val multiplier = when (match.groupValues[2]) {
+            "k" -> 1_000.0
+            "m" -> 1_000_000.0
+            "b" -> 1_000_000_000.0
+            else -> 1.0
+        }
+        return (base * multiplier).toLong().takeIf { it > 0 }
     }
 
     private fun parseThumbnails(array: JSONArray?): List<ArtworkThumbnail> {

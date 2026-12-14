@@ -8,44 +8,51 @@ import org.junit.Test
 class ContentClassifierTest {
 
     @Test
-    fun `naat is recognised as an advisory candidate`() {
+    fun `naat is allowed by strong title metadata`() {
         val result = ContentClassifier.classify(
             title = "Naat Sharif - Mustafa",
             creator = "Farhan Ali Qadri"
         )
         assertEquals(ContentCategory.NAAT, result?.category)
-        assertTrue((result?.score ?: 0) >= 45)
+        assertEquals(ContentClassifier.Decision.ALLOW, result?.decision)
     }
 
     @Test
-    fun `quran recitation is recognised`() {
+    fun `quran recitation is allowed`() {
         val result = ContentClassifier.classify(
             title = "Surah Ar-Rahman - Beautiful Recitation",
             creator = "Mishary Alafasy"
         )
         assertEquals(ContentCategory.QURAN, result?.category)
+        assertEquals(ContentClassifier.Decision.ALLOW, result?.decision)
     }
 
     @Test
-    fun `lecture is recognised`() {
+    fun `lecture is allowed by an Islamic lecture phrase`() {
         val result = ContentClassifier.classify(
             title = "Islamic lecture on patience",
             creator = "Mufti Menk"
         )
         assertEquals(ContentCategory.LECTURE, result?.category)
+        assertEquals(ContentClassifier.Decision.ALLOW, result?.decision)
     }
 
     @Test
-    fun `entertainment markers reduce confidence below the threshold`() {
+    fun `an edited naat is review not playable`() {
         val result = ContentClassifier.classify(
             title = "Naat remix slowed reverb bass boosted",
             creator = "DJ"
         )
-        assertNull(result)
+        assertEquals(ContentClassifier.Decision.REVIEW, result?.decision)
+        assertTrue(result?.decision != ContentClassifier.Decision.ALLOW)
     }
 
     @Test
-    fun `a generic podcast is not enough`() {
+    fun `a generic sports podcast is blocked`() {
+        assertEquals(
+            ContentClassifier.Decision.BLOCK,
+            ContentClassifier.assess(title = "Football podcast", creator = "Sports Desk").decision
+        )
         assertNull(ContentClassifier.classify(title = "Football podcast", creator = "Sports Desk"))
     }
 

@@ -372,7 +372,7 @@ private fun ApprovedTrackRow(
     onMessage: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    val approved = app.gateway.isApproved(track.id)
+    val approved = app.gateway.isPlayable(track)
     if (!approved) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
@@ -382,14 +382,14 @@ private fun ApprovedTrackRow(
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(track.title, style = MaterialTheme.typography.titleMedium, color = Muted)
-                Text("No longer approved for playback", style = MaterialTheme.typography.labelMedium, color = Muted)
+                Text("Not currently playable", style = MaterialTheme.typography.labelMedium, color = Muted)
             }
         }
         return
     }
     TrackRow(
         track = track,
-        category = app.gateway.categoryOf(track.id),
+        category = app.gateway.categoryOf(track),
         isFavorite = isFavorite,
         isCurrent = isCurrent,
         isPlaying = app.playerManager.playbackState.value.isPlaying,
