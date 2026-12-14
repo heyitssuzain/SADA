@@ -40,10 +40,22 @@ jobs:
           gradle-version: "8.11.1"
 
       - name: JVM unit tests
-        run: gradle --no-daemon --stacktrace testDebugUnitTest
+        run: |
+          set -o pipefail
+          gradle --no-daemon --stacktrace --console=plain testDebugUnitTest 2>&1 | tee -a gradle-build.log
 
       - name: Assemble debug and release
-        run: gradle --no-daemon --stacktrace assembleDebug assembleRelease
+        run: |
+          set -o pipefail
+          gradle --no-daemon --stacktrace --console=plain assembleDebug assembleRelease 2>&1 | tee -a gradle-build.log
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sada-build-log
+          path: gradle-build.log
+          if-no-files-found: warn
 
       - name: Upload debug APK
         if: always()

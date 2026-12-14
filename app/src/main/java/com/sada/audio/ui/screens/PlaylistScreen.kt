@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sada.audio.SadaApplication
+import com.sada.audio.content.PlaylistOrder
 import com.sada.audio.ui.components.EmptyState
 import com.sada.audio.ui.components.Hairline
 import com.sada.audio.ui.components.SadaButton
@@ -57,10 +58,11 @@ fun PlaylistScreen(
     val playlist = remember(playlists, playlistId) { playlists.firstOrNull { it.id == playlistId } }
 
     fun move(from: Int, to: Int) {
-        if (from !in tracks.indices || to !in tracks.indices) return
-        val reordered = tracks.toMutableList().apply { add(to, removeAt(from)) }
+        val currentIds = tracks.map { it.id }
+        val reordered = PlaylistOrder.move(currentIds, from, to)
+        if (reordered == currentIds) return
         scope.launch {
-            app.musicRepository.reorderPlaylist(playlistId, reordered.map { it.id })
+            app.musicRepository.reorderPlaylist(playlistId, reordered)
         }
     }
 

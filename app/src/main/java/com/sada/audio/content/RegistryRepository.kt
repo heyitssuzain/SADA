@@ -63,13 +63,14 @@ class RegistryRepository(
 
     suspend fun ensureSeeded() = withContext(Dispatchers.IO) {
         try {
-            if (dao.count() == 0) {
-                val raw = appContext.assets.open(BUNDLED_ASSET).bufferedReader().use { it.readText() }
-                val asset = json.decodeFromString<RegistryAssetDto>(raw)
-                val mapped = RegistryMapper.map(asset)
-                mergeEntries(mapped.entries)
-                Log.i(TAG, "Seeded ${mapped.entries.size} recordings, rejected ${mapped.rejectedCount}")
-            }
+            // Always read the bundled asset: an app update may add recordings. Merge rules
+            // below make sure an older bundled review can never overwrite a newer signed
+            // correction (for example a suspension).
+            val raw = appContext.assets.open(BUNDLED_ASSET).bufferedReader().use { it.readText() }
+            val asset = json.decodeFromString<RegistryAssetDto>(raw)
+            val mapped = RegistryMapper.map(asset)
+            val applied = mergeEntries(mapped.entries)
+            Log.i(TAG, "Bundled registry applied=$applied, rejected=${mapped.rejectedCount}")
         } catch (t: Throwable) {
             _lastSeedError.value = t.message ?: t::class.java.simpleName
             Log.e(TAG, "Registry seed failed", t)
@@ -150,7 +151,7 @@ class RegistryRepository(
         val existing = dao.findMany(ids).mapNotNull { it.toDomain() }.associateBy { it.recordingId }
         val toWrite = incoming.filter { candidate ->
             val current = existing[candidate.recordingId]
-            current == null || candidate.reviewedAtEpochMs >= current.reviewedAtEpochMs
+            current == null || candidate.reviewedAtEpochMs > current.reviewedAtEpochMs
         }
         dao.upsertAll(toWrite.map(VerifiedRecordingEntity::fromDomain))
         return toWrite.size
