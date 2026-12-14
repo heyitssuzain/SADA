@@ -73,6 +73,6 @@ Run this against CI artifacts on an Android 8.0+ device:
 
 Tests run before `assembleDebug`/`assembleRelease`. A failing test stops the workflow before artifacts are produced. On failure, the `sada-test-report` artifact contains the HTML report.
 
-Latest verified local run: Gradle 8.11.1 `:app:testDebugUnitTest` — **86 tests, 0 failures** on 14 December 2026, including dynamic metadata filtering, Home hero/rails, discovery, catalog-update and review-export tests.
+Latest verified local run: Gradle 8.11.1 `:app:testDebugUnitTest` — **86 tests, 0 failures** on 14 December 2026, including dynamic metadata filtering, Home hero/rails, discovery, catalog-update and review-export tests. GitHub Actions runs [`49269871019`](https://github.com/heyitssuzain/SADA/actions/runs/49269871019) and [`49271051164`](https://github.com/heyitssuzain/SADA/actions/runs/49271051164) also passed.
 
 The workflow also uploads `sada-build-log` on every run, including failed ones. That keeps dependency-resolution, compilation and test failures inspectable without authenticated access to raw job logs. The test step retries only when the log shows a repository/network error, so a genuine failing assertion still fails immediately. A Maven Central mirror is listed ahead of the canonical host because shared CI IPs can be rate-limited with HTTP 429.
