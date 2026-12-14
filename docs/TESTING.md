@@ -62,3 +62,7 @@ Run this against CI artifacts on an Android 8.0+ device:
 ## CI
 
 Tests run before `assembleDebug`/`assembleRelease`. A failing test stops the workflow before artifacts are produced. On failure, the `sada-test-report` artifact contains the HTML report.
+
+Latest verified run: [`49232495007`](https://github.com/heyitssuzain/SADA/actions/runs/49232495007) on commit `a44c2e1` (14 December 2026) passed every step and produced `sada-debug-apk` and `sada-release-apk`.
+
+The workflow also uploads `sada-build-log` on every run, including failed ones. That keeps dependency-resolution, compilation and test failures inspectable without authenticated access to raw job logs. The test step retries only when the log shows a repository/network error, so a genuine failing assertion still fails immediately. A Maven Central mirror is listed ahead of the canonical host because shared CI IPs can be rate-limited with HTTP 429.
