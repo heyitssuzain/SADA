@@ -27,12 +27,12 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Install Android platform 35
+      - name: Prepare Android SDK
         run: |
-          echo "Using ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms" || true
+          ls "$ANDROID_HOME/build-tools" || true
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle 8.11.1
         uses: gradle/actions/setup-gradle@v4
